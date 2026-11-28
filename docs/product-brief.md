@@ -11,6 +11,8 @@ People who listen to podcasts while working lose useful ideas because saving the
 
 ## First version
 
+Update: the page also opens a pasted Spotify episode link in Spotify's own player. See `spotify.md`. The list below applies to episodes you're allowed to process.
+
 1. Play one permitted episode with a prepared transcript.
 2. Save a moment and rewind by voice.
 3. Attach a spoken takeaway.
@@ -19,7 +21,7 @@ People who listen to podcasts while working lose useful ideas because saving the
 
 ## Out of scope for now
 
-Spotify, catalog search and public clip sharing.
+Catalog search, public clip sharing, and any transcript or summary of a Spotify episode.
 
 ## Content and platform limits
 

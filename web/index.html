@@ -63,6 +63,19 @@ label{display:block;font-size:.88rem;font-weight:600;margin:8px 0 3px}
 #cmdForm input{flex:1;min-width:0}
 #card{margin-bottom:8px;border:1px solid var(--line);border-radius:8px;padding:8px 12px;max-height:110px;overflow-y:auto}
 .hint{font-size:.85rem;color:var(--muted);margin-top:5px}
+.linkbar{margin-bottom:16px}
+.linkbar form{display:flex;flex-wrap:wrap;gap:8px}
+.linkbar input{flex:1 1 260px;width:auto!important;min-width:0}
+#linkError{color:var(--ink);font-weight:600;margin-top:6px}
+#linkError:empty{display:none}
+#spotifyHost{margin-top:12px;min-height:232px}
+#spotifyHost iframe{display:block;width:100%;border:0}
+.status{margin-top:10px;border-left:4px solid var(--mark);padding:4px 10px}
+#ranges{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.manual{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.manual input{width:110px!important}
+.spotify #seek,.spotify #back,.spotify #play,.spotify #fwd,.spotify #transcript,.spotify #pos{display:none}
+.spotify .times{justify-content:flex-end}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -70,24 +83,31 @@ label{display:block;font-size:.88rem;font-weight:600;margin:8px 0 3px}
 <div class="wrap">
 <header>
   <div class="logo"><h1><span>Marker</span></h1><div class="sub">Keep the good parts of a podcast, with why they mattered.</div></div>
-  <div class="row">
-    <button id="loadBtn">Load your episode</button>
-    <button id="exportBtn" class="primary">Export notes</button>
-  </div>
+  <button id="exportBtn" class="primary">Export notes</button>
 </header>
+
+<section class="panel linkbar">
+  <form id="linkForm" novalidate>
+    <input type="url" id="spotifyLink" aria-label="Spotify episode link" placeholder="Paste a Spotify episode link">
+    <button class="primary">Open episode</button>
+    <button type="button" id="loadBtn">Use your own file</button>
+    <button type="button" id="sampleBtn">Sample episode</button>
+  </form>
+  <div id="linkError" role="alert"></div>
+</section>
 
 <section class="panel" id="loader" hidden style="margin-bottom:16px">
   <h2>Load an episode you're allowed to use</h2>
   <p class="sub">Your files stay in this browser. Marker doesn't transcribe yet, so add a .vtt or .srt transcript to see excerpts.</p>
   <label for="audioFile">Audio file</label><input type="file" id="audioFile" accept="audio/*">
   <label for="transcriptFile">Transcript (optional)</label><input type="file" id="transcriptFile" accept=".vtt,.srt">
-  <div class="row" style="margin-top:12px"><button id="openEpisode" class="primary">Open episode</button><button id="useSample">Return to sample</button><span id="loadError" role="alert"></span></div>
+  <div class="row" style="margin-top:12px"><button id="openEpisode" class="primary">Open episode</button><span id="loadError" role="alert"></span></div>
 </section>
 
 <section class="panel" id="exportBox" hidden style="margin-bottom:16px">
   <h2>Your notes in Markdown</h2>
   <label for="episodeLink">Episode link</label><input type="url" id="episodeLink" placeholder="https://">
-  <label><input type="checkbox" id="withExcerpts" checked> Include transcript excerpts (keep these for your own notes)</label>
+  <label id="excerptOption"><input type="checkbox" id="withExcerpts" checked> Include transcript excerpts (keep these for your own notes)</label>
   <textarea id="exportText" readonly aria-label="Markdown export"></textarea>
   <div class="row"><button id="copyBtn" class="primary">Copy notes</button><button id="closeExport">Close</button><span id="copyMsg" role="status"></span></div>
 </section>
@@ -96,11 +116,21 @@ label{display:block;font-size:.88rem;font-weight:600;margin:8px 0 3px}
   <section class="panel">
     <div class="row" style="justify-content:space-between"><h2 id="epTitle"></h2><span class="tag" id="epTag"></span></div>
     <div class="sub" id="showName"></div>
+    <div id="spotifyBox" hidden>
+      <div id="spotifyHost"></div>
+      <div class="status" id="posStatus" role="status"></div>
+      <label for="epLabel">Your name for this episode (optional)</label><input type="text" id="epLabel" maxlength="200" placeholder="Used as the title of your notes">
+    </div>
     <div class="timeline"><div class="track"></div><div id="ranges"></div><input type="range" id="seek" min="0" step="1" value="0" aria-label="Playback position"></div>
     <div class="times time"><span id="pos">0:00</span><span id="dur">0:00</span></div>
     <div class="row" style="margin-top:8px">
       <button id="back">Back 15s</button><button id="play" class="primary" style="min-width:84px">Play</button><button id="fwd">Forward 15s</button>
       <button id="saveBtn">Save last 45s</button>
+    </div>
+    <div id="spotifyExtra" hidden>
+      <label for="atTime">Or type the time shown in the player</label>
+      <form class="manual" id="manualForm"><input type="text" id="atTime" placeholder="12:34" autocomplete="off"><button>Save at this time</button></form>
+      <p class="sub">Use Spotify's buttons to play, pause or skip. Marker doesn't control Spotify by voice. Spotify episodes have no transcript or summary here, so your notes are your own words.</p>
     </div>
     <div id="transcript" aria-label="Transcript"></div>
   </section>
@@ -148,25 +178,32 @@ const SAMPLE = {id:"sample", title:"The first week problem", show:"Second Draft 
 const EXAMPLES = [{id:1,start:74,end:121,note:"Try a stuck list with our next new teammate.",next:"Draft a one line template",example:true}];
 
 let ep = SAMPLE, moments = [], pos = 190, playing = false, hasAudio = false, clipEnd = null, heardAt = null, lastTouched = null, nextId = 2, timer = null, undo = null;
+let known = false, controller = null, openToken = 0, spotifyApi = null;
 const audio = $("audio");
 const fmt = s => { s=Math.max(0,Math.floor(s)); const h=Math.floor(s/3600), m=Math.floor(s%3600/60), ss=String(s%60).padStart(2,"0"); return h ? h+":"+String(m).padStart(2,"0")+":"+ss : m+":"+ss; };
 const clamp = (v,a,b) => Math.min(b,Math.max(a,v));
 const el = (tag, props={}, ...kids) => { const n=Object.assign(document.createElement(tag),props); n.append(...kids); return n; };
+/* For Spotify, the position is unknown until the player reports it. */
+const current = () => ep.spotify && !known ? null : pos;
+const limit = () => ep.spotify ? Infinity : ep.duration;
+const UNSEEN = "I can't see where you are in this episode. Press play in the Spotify player, or type the time on the page.";
+const NO_CONTROL = "Marker doesn't control Spotify by voice. Use the buttons in the Spotify player.";
 const linesIn = (a,b) => ep.lines.filter(l => l.end > a && l.start < b);
 const excerpt = m => linesIn(m.start,m.end).map(l=>l.text).join(" ");
 
-function store(){ try{ localStorage.setItem("marker:"+ep.id, JSON.stringify({moments,nextId,link:ep.link})); }catch(e){} }
+function store(){ try{ localStorage.setItem("marker:"+ep.id, JSON.stringify({moments,nextId,link:ep.link,label:ep.label})); }catch(e){} }
 function restore(fallback){
   moments = fallback.map(m=>({...m})); nextId = 2;
-  try{ const d = JSON.parse(localStorage.getItem("marker:"+ep.id)); if(d){ moments=d.moments; nextId=d.nextId; ep.link=d.link||""; } }catch(e){}
+  try{ const d = JSON.parse(localStorage.getItem("marker:"+ep.id)); if(d){ moments=d.moments; nextId=d.nextId; ep.link=d.link||ep.link||""; if(ep.spotify){ ep.label=d.label||""; } } }catch(e){}
   lastTouched = moments.length ? moments[moments.length-1].id : null; undo=null;
 }
 
 /* Player. The sample has no audio, so a clock stands in for it. */
-function setPos(s){ pos = clamp(s,0,ep.duration); if(hasAudio) audio.currentTime = pos; tickUI(); }
+function setPos(s){ if(ep.spotify) return; pos = clamp(s,0,ep.duration); if(hasAudio) audio.currentTime = pos; tickUI(); }
 function setPlaying(on){
   playing = on; $("play").textContent = on ? "Pause" : "Play";
   clearInterval(timer);
+  if(ep.spotify){ playing = false; return; }
   if(hasAudio){ if(on) audio.play().catch(()=>{ setPlaying(false); say("The browser blocked playback. Press Play again."); }); else audio.pause(); }
   else if(on){ let last = performance.now(); timer = setInterval(()=>{ const t = performance.now(); pos += (t-last)/1000; last = t; checkEnd(); tickUI(); },250); }
 }
@@ -190,16 +227,17 @@ function tickUI(){
 
 /* Actions. These are the functions an MCP server would call. */
 const Marker = {
-  save_moment({seconds=45, at=pos, note=""}={}){
-    const end = clamp(Math.round(at),0,ep.duration), start = Math.max(0,end-seconds);
+  save_moment({seconds=45, at=current(), note=""}={}){
+    if(at===null) return {message:UNSEEN};
+    const end = clamp(Math.round(at),0,limit()), start = Math.max(0,end-seconds);
     if(end-start<1) return {message:"Nothing to save yet. Play a little of the episode first."};
     const m = {id:nextId++, start, end, note, next:""}; moments.push(m); lastTouched=m.id; changed();
     return {message:`Saved ${fmt(start)} to ${fmt(end)}.` + (note?" Your note is attached.":" Say “note” and why it mattered."), moment:m};
   },
-  rewind({seconds=30}={}){ clipEnd=null; setPos(pos-seconds); return {message:`Moved back to ${fmt(pos)}.`}; },
-  add_note({text, at=pos, field="note"}){
+  rewind({seconds=30}={}){ if(ep.spotify) return {message:NO_CONTROL}; clipEnd=null; setPos(pos-seconds); return {message:`Moved back to ${fmt(pos)}.`}; },
+  add_note({text, at=current(), field="note"}){
     let m = moments.find(x=>x.id===lastTouched);
-    if(!m){ const r=this.save_moment({at}); if(!r.moment) return r; m=r.moment; }
+    if(!m){ const r=this.save_moment({at}); if(!r.moment) return {message:"Your note wasn't saved. "+r.message}; m=r.moment; }
     m[field] = m[field] ? m[field]+" "+text : text; changed();
     return {message:`${field==="note"?"Note":"Next step"} added to ${fmt(m.start)}: ${text}`};
   },
@@ -217,6 +255,7 @@ function handleCommand(raw, at){
   if(m = t.match(/^save (?:that|this)$|^save the last (\d+) seconds?$/)) return Marker.save_moment({at, seconds:m[1]?+m[1]:45});
   if(m = t.match(/^(?:go back|rewind)(?: (\d+)(?: seconds?)?)?$/)) return Marker.rewind({seconds:m[1]?+m[1]:30});
   if(/what.*(saved|ideas)|^list (my )?(notes|moments)$/.test(t)) return Marker.list_moments();
+  if(ep.spotify && /^(play|resume|pause|stop)$/.test(t)) return {message:NO_CONTROL};
   if(t==="play"||t==="resume"){ setPlaying(true); return {message:"Playing."}; }
   if(t==="pause"||t==="stop"){ setPlaying(false); return {message:`Paused at ${fmt(pos)}.`}; }
   return {message:"Marker didn't catch that. Try “save that”, “go back 30 seconds” or “note” followed by your idea."};
@@ -229,12 +268,18 @@ function say(msg, items){
 /* Rendering */
 function changed(){ store(); renderMoments(); renderMarks(); if(!$("exportBox").hidden) renderExport(); }
 function renderMarks(){
-  $("ranges").replaceChildren(...moments.map(m=>{ const d=el("div",{className:"range"}); d.style.left=(m.start/ep.duration*100)+"%"; d.style.width=((m.end-m.start)/ep.duration*100)+"%"; return d; }));
+  $("ranges").replaceChildren(...(ep.duration?moments:[]).map(m=>{ const d=el("div",{className:"range"}); d.style.left=(m.start/ep.duration*100)+"%"; d.style.width=((m.end-m.start)/ep.duration*100)+"%"; return d; }));
   $("transcript").querySelectorAll(".line").forEach((r,i)=>{ const l=ep.lines[i]; r.classList.toggle("saved", moments.some(m=>l.end>m.start && l.start<m.end)); });
 }
 function renderEpisode(){
-  $("epTitle").textContent=ep.title; $("showName").textContent=ep.show;
-  $("epTag").textContent = ep.sample ? "Sample: text only, no sound" : "Your file";
+  const sp=!!ep.spotify;
+  document.body.classList.toggle("spotify", sp);
+  $("spotifyBox").hidden=$("spotifyExtra").hidden=!sp; $("excerptOption").hidden=sp;
+  document.querySelector(".timeline").hidden=document.querySelector(".times").hidden=sp && !ep.duration;
+  $("epTitle").textContent = sp ? ep.label || "Your Spotify episode" : ep.title; $("showName").textContent=ep.show||"";
+  $("epTag").textContent = sp ? "Spotify player" : ep.sample ? "Sample: text only, no sound" : "Your file";
+  if(sp) $("epLabel").value=ep.label||"";
+  renderChips();
   $("dur").textContent=fmt(ep.duration); $("seek").max=Math.floor(ep.duration); $("episodeLink").value=ep.link||"";
   nowIdx=-2;
   if(ep.lines.length) $("transcript").replaceChildren(...ep.lines.map(l=>{
@@ -244,7 +289,7 @@ function renderEpisode(){
 }
 function trim(m, key, delta){
   if(key==="start") m.start = clamp(m.start+delta,0,m.end-5>0?m.end-5:0);
-  else m.end = clamp(m.end+delta,Math.min(m.start+5,ep.duration),ep.duration);
+  else m.end = clamp(m.end+delta,Math.min(m.start+5,limit()),limit());
   lastTouched=m.id; changed(); document.querySelector(`[data-k="${m.id}${key}${delta}"]`)?.focus();
 }
 function renderMoments(){
@@ -257,19 +302,19 @@ function renderMoments(){
     return el("article",{className:"moment"},
       el("div",{className:"moment-head"},
         el("div",{className:"row"}, el("span",{className:"stamp time",textContent:`${fmt(m.start)} to ${fmt(m.end)}`}), ...(m.example?[el("span",{className:"tag",textContent:"Example"})]:[])),
-        el("div",{className:"row"}, btn("Play clip",()=>{ setPos(m.start); clipEnd=m.end; lastTouched=m.id; setPlaying(true); }),
+        el("div",{className:"row"}, ep.spotify ? btn("Jump to start",()=>jumpSpotify(m)) : btn("Play clip",()=>{ setPos(m.start); clipEnd=m.end; lastTouched=m.id; setPlaying(true); }),
           btn("Delete",()=>{ undo=m; moments=moments.filter(x=>x!==m); if(lastTouched===m.id) lastTouched=null; changed(); say("Moment deleted."); $("card").append(btn("Undo",()=>{ if(undo){ moments.push(undo); lastTouched=undo.id; undo=null; changed(); say("Moment restored."); }})); }))),
-      el("blockquote",{textContent: excerpt(m) || "No transcript for this part."}),
+      ...(ep.spotify?[]:[el("blockquote",{textContent: excerpt(m) || "No transcript for this part."})]),
       ...field("note","Why it mattered","What made you save this?"),
       ...field("next","Next step (optional)","What will you do with it?"),
       el("div",{className:"trim"},
         el("span",{}, "Start", trimBtn("−5s","start",-5), trimBtn("+5s","start",5)),
         el("span",{}, "End", trimBtn("−5s","end",-5), trimBtn("+5s","end",5))));
   });
-  $("moments").replaceChildren(...(list.length?list:[el("div",{className:"empty",textContent:"Play the episode. When you hear something useful, press S or say “save that”."})]));
+  $("moments").replaceChildren(...(list.length?list:[el("div",{className:"empty",textContent: ep.spotify ? "Nothing saved yet. Play the episode. When you hear something useful, press Save last 45s or say “save that”." : "Play the episode. When you hear something useful, press S or say “save that”."})]));
 }
 function renderExport(){
-  const out=[`# ${ep.title}`, `Show: ${ep.show}`]; if(ep.link) out.push(`Episode: ${ep.link}`);
+  const out = ep.spotify ? [`# ${ep.label || "Podcast notes"}`] : [`# ${ep.title}`, `Show: ${ep.show}`]; if(ep.link) out.push(`Episode: ${ep.link}`);
   [...moments].sort((a,b)=>a.start-b.start).forEach(m=>{
     out.push("",`## ${fmt(m.start)} to ${fmt(m.end)}`, m.note || "_No note yet._");
     if(m.next) out.push("",`- [ ] ${m.next}`);
@@ -277,6 +322,82 @@ function renderExport(){
   });
   $("exportText").value=out.join("\n");
 }
+
+/* Spotify episodes use Spotify's own player. Marker saves only the link, times and the person's words. */
+function parseSpotifyLink(raw){
+  const s=raw.trim(); let m = s.match(/^spotify:episode:([A-Za-z0-9]{22})$/); if(m) return {id:m[1]};
+  let u; try{ u=new URL(s); }catch(e){ return {error:"Paste a full Spotify episode link, such as https://open.spotify.com/episode/…"}; }
+  if(u.hostname==="spotify.link") return {error:"Short spotify.link addresses don't work here. Open it, then copy the full open.spotify.com address."};
+  if(u.protocol!=="https:" || u.hostname!=="open.spotify.com") return {error:"That isn't an open.spotify.com link."};
+  m = u.pathname.match(/^(?:\/intl-[A-Za-z-]+)?(?:\/embed)?\/episode\/([A-Za-z0-9]{22})\/?$/);
+  if(m) return {id:m[1]};
+  if(/\/show\//.test(u.pathname)) return {error:"That's a link to a whole show. Copy the link for one episode."};
+  return {error:"Marker opens podcast episodes only. Copy an episode link."};
+}
+function loadSpotifyApi(){
+  if(!spotifyApi) spotifyApi = new Promise((resolve,reject)=>{
+    const script=el("script",{src:"https://open.spotify.com/embed/iframe-api/v1",async:true});
+    const fail=()=>{ spotifyApi=null; script.remove(); reject(new Error("Spotify player script didn't load")); };
+    const wait=setTimeout(fail,8000);
+    window.onSpotifyIframeApiReady = api => { clearTimeout(wait); resolve(api); };
+    script.onerror=()=>{ clearTimeout(wait); fail(); };
+    document.body.append(script);
+  });
+  return spotifyApi;
+}
+function dropPlayer(){ openToken++; try{ controller?.destroy(); }catch(e){} controller=null; known=false; $("spotifyHost").replaceChildren(); }
+async function showSpotifyPlayer(id){
+  const token=openToken, slot=el("div"); $("spotifyHost").replaceChildren(slot);
+  $("posStatus").textContent="Loading Spotify's player…";
+  let api;
+  try{ api = await loadSpotifyApi(); }
+  catch(e){
+    if(token!==openToken) return;
+    const frame=el("iframe",{src:"https://open.spotify.com/embed/episode/"+id, height:232, title:"Spotify player"});
+    frame.allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture";
+    $("spotifyHost").replaceChildren(frame);
+    $("posStatus").textContent="Marker can't read the position from this player. Type the time below to save a moment."; return;
+  }
+  if(token!==openToken) return;
+  $("posStatus").textContent="Press play in the Spotify player so Marker can see where you are.";
+  api.createController(slot, {uri:"spotify:episode:"+id, width:"100%", height:232}, made=>{
+    if(token!==openToken){ made.destroy(); return; }
+    controller=made;
+    /* Read only: where the player is. */
+    made.addListener("playback_update", e=>{
+      const {position, duration} = e.data || {};
+      if(token!==openToken || !(duration>0) || !isFinite(position)) return;
+      if(!known && !(position>0)) return;
+      known=true; pos=position/1000;
+      if(ep.duration!==duration/1000){ ep.duration=duration/1000; $("dur").textContent=fmt(ep.duration); document.querySelector(".timeline").hidden=document.querySelector(".times").hidden=false; renderMarks(); }
+      const text=`Marker sees you at ${fmt(pos)}.`; if($("posStatus").textContent!==text) $("posStatus").textContent=text;
+    });
+  });
+}
+/* Only ever called from a click on the page. No voice tool or typed command reaches it. */
+function jumpSpotify(m){
+  lastTouched=m.id;
+  if(!controller){ say(`Marker can't move this player. Drag it to ${fmt(m.start)}.`); return; }
+  controller.resume(); controller.seek(Math.floor(m.start));
+}
+function openSpotify(id){
+  setPlaying(false); hasAudio=false; audio.pause();
+  openEpisode({id:"spotify:"+id, spotify:id, label:"", duration:0, lines:[], link:"https://open.spotify.com/episode/"+id}, []);
+  history.replaceState(null,"","#spotify="+id);
+  showSpotifyPlayer(id);
+}
+$("linkForm").onsubmit = e => {
+  e.preventDefault();
+  const r=parseSpotifyLink($("spotifyLink").value); $("linkError").textContent=r.error||"";
+  if(r.id){ openSpotify(r.id); $("spotifyLink").value=""; say("Episode opened."); }
+};
+$("manualForm").onsubmit = e => {
+  e.preventDefault();
+  const m=$("atTime").value.trim().match(/^(?:(\d{1,2}):(?=\d{1,2}:))?(\d{1,3}):([0-5]\d)$/);
+  if(!m){ say("Type the time as minutes and seconds, such as 12:34."); return; }
+  const r=Marker.save_moment({at:(+(m[1]||0))*3600 + (+m[2])*60 + (+m[3])}); say(r.message); if(r.moment) $("atTime").value="";
+};
+$("epLabel").oninput = e => { if(!ep.spotify) return; ep.label=e.target.value.trim(); $("epTitle").textContent=ep.label||"Your Spotify episode"; store(); if(!$("exportBox").hidden) renderExport(); };
 
 /* Loading a person's own episode */
 function parseTranscript(src){
@@ -289,7 +410,8 @@ function parseTranscript(src){
   }).filter(Boolean);
 }
 function openEpisode(next, fallback){
-  setPlaying(false); clipEnd=null; ep=next; restore(fallback); renderEpisode(); renderMoments(); renderMarks(); setPos(next.sample?190:0);
+  setPlaying(false); clipEnd=null; heardAt=null; dropPlayer(); ep=next; $("linkError").textContent="";
+  if(!next.spotify){ pos=0; history.replaceState(null,"",location.pathname+location.search); } restore(fallback); renderEpisode(); renderMoments(); renderMarks(); if(next.spotify) pos=0; else setPos(next.sample?190:0);
   $("loader").hidden=true; $("exportBox").hidden=true;
 }
 $("openEpisode").onclick = async ()=>{
@@ -303,7 +425,7 @@ $("openEpisode").onclick = async ()=>{
   audio.onerror=()=>{ err.textContent="This browser can't play that file. Try an MP3."; };
   hasAudio=false; audio.src=URL.createObjectURL(a);
 };
-$("useSample").onclick=()=>{ setPlaying(false); hasAudio=false; openEpisode(SAMPLE,EXAMPLES); say("Back to the sample episode."); };
+$("sampleBtn").onclick=()=>{ setPlaying(false); hasAudio=false; openEpisode(SAMPLE,EXAMPLES); say("Back to the sample episode."); };
 
 /* Wiring */
 $("play").onclick=()=>{ clipEnd=null; setPlaying(!playing); };
@@ -317,15 +439,21 @@ $("closeExport").onclick=()=>$("exportBox").hidden=true;
 $("withExcerpts").onchange=renderExport;
 $("episodeLink").oninput=e=>{ ep.link=e.target.value.trim(); store(); renderExport(); };
 $("copyBtn").onclick=async ()=>{ try{ await navigator.clipboard.writeText($("exportText").value); $("copyMsg").textContent="Copied."; }catch(e){ $("exportText").select(); $("copyMsg").textContent="Press Ctrl+C or Command+C to copy the selected text."; } };
-$("cmd").oninput=e=>{ if(!e.target.value) heardAt=null; else if(heardAt===null) heardAt=pos; };
-function send(text){ if(!text.trim()) return; const r=handleCommand(text, heardAt ?? pos); heardAt=null; say(r.message, r.items); }
+$("cmd").oninput=e=>{ if(!e.target.value) heardAt=null; else if(heardAt===null) heardAt=current(); };
+function send(text){ if(!text.trim()) return; const r=handleCommand(text, heardAt ?? current()); heardAt=null; say(r.message, r.items); }
 $("cmdForm").onsubmit=e=>{ e.preventDefault(); send($("cmd").value); $("cmd").value=""; };
-["Save that","Go back 30 seconds","Note that we should try this during onboarding","Next step: draft the template","What have I saved?"].forEach(c=>$("chips").append(el("button",{type:"button",textContent:c,onclick:()=>{ heardAt=null; send(c); }})));
+function renderChips(){
+  const list = ep.spotify ? ["Save that","Note that this is worth coming back to","Next step: look this up","What have I saved?"]
+    : ["Save that","Go back 30 seconds","Note that we should try this during onboarding","Next step: draft the template","What have I saved?"];
+  $("chips").replaceChildren(...list.map(c=>el("button",{type:"button",textContent:c,onclick:()=>{ heardAt=null; send(c); }})));
+}
 document.addEventListener("keydown",e=>{
   if(e.target.closest("input,textarea,button") || e.metaKey||e.ctrlKey||e.altKey) return;
   if(e.code==="Space"){ e.preventDefault(); $("play").click(); } else if(e.key.toLowerCase()==="s") $("saveBtn").click();
 });
-openEpisode(SAMPLE,EXAMPLES);
+const linked = location.hash.match(/^#spotify=([A-Za-z0-9]{22})$/);
+if(linked) openSpotify(linked[1]); else openEpisode(SAMPLE,EXAMPLES);
+window.addEventListener("hashchange",()=>{ const m=location.hash.match(/^#spotify=([A-Za-z0-9]{22})$/); if(m && ep.spotify!==m[1]) openSpotify(m[1]); });
 
 /* Voice bridge: only when the page is served by server/bridge.mjs on this computer. */
 if(location.protocol==="http:" && ["127.0.0.1","localhost"].includes(location.hostname)){

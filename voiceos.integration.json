@@ -80,7 +80,7 @@
     {
       "name": "rewind",
       "title": "Rewind",
-      "description": "Move the podcast back. Use when the user asks to rewind or go back.",
+      "description": "Move the podcast back. Use when the user asks to rewind or go back. Does not work for Spotify episodes.",
       "inputSchema": {
         "type": "object",
         "properties": {
