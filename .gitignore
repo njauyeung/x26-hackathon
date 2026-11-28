@@ -1,0 +1,10 @@
+.DS_Store
+.env
+.env.*
+node_modules/
+__pycache__/
+*.mp3
+*.m4a
+*.wav
+*.vtt
+*.srt
