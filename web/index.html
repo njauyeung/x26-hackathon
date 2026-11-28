@@ -115,7 +115,7 @@ label{display:block;font-size:.88rem;font-weight:600;margin:8px 0 3px}
   <div id="card" role="status" aria-live="polite">Try a command. This box stands in for the VoiceOS card.</div>
   <div class="chips" id="chips"></div>
   <form id="cmdForm"><input type="text" id="cmd" autocomplete="off" placeholder="Type what you would say" aria-label="Simulated voice command"><button class="primary">Send</button></form>
-  <div class="hint">Simulated voice. VoiceOS isn't connected yet. Marker saves from the moment you start typing, as it would when you press a voice key.</div>
+  <div class="hint"><span id="bridge">Voice bridge off. Type commands to try Marker.</span> Marker saves from the moment you start typing, as it would when you press a voice key.</div>
 </div></div>
 <audio id="audio" preload="metadata"></audio>
 
@@ -168,7 +168,7 @@ function setPlaying(on){
   playing = on; $("play").textContent = on ? "Pause" : "Play";
   clearInterval(timer);
   if(hasAudio){ if(on) audio.play().catch(()=>{ setPlaying(false); say("The browser blocked playback. Press Play again."); }); else audio.pause(); }
-  else if(on){ timer = setInterval(()=>{ pos += .25; checkEnd(); tickUI(); },250); }
+  else if(on){ let last = performance.now(); timer = setInterval(()=>{ const t = performance.now(); pos += (t-last)/1000; last = t; checkEnd(); tickUI(); },250); }
 }
 function checkEnd(){
   if(clipEnd!==null && pos>=clipEnd){ clipEnd=null; setPlaying(false); }
@@ -326,6 +326,20 @@ document.addEventListener("keydown",e=>{
   if(e.code==="Space"){ e.preventDefault(); $("play").click(); } else if(e.key.toLowerCase()==="s") $("saveBtn").click();
 });
 openEpisode(SAMPLE,EXAMPLES);
+
+/* Voice bridge: only when the page is served by server/bridge.mjs on this computer. */
+if(location.protocol==="http:" && ["127.0.0.1","localhost"].includes(location.hostname)){
+  const events = new EventSource("/events");
+  events.onopen = () => { $("bridge").textContent = "Voice bridge ready."; };
+  events.onerror = () => { $("bridge").textContent = "Voice bridge off. Type commands to try Marker."; };
+  events.onmessage = e => {
+    const {id, tool, args} = JSON.parse(e.data);
+    let result;
+    try{ result = Marker[tool](args); }catch(err){ result = {message:"Marker couldn't run that command."}; }
+    say(result.message, result.items);
+    fetch("/api/result",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id,result})});
+  };
+}
 </script>
 </body>
 </html>
