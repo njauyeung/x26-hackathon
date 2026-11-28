@@ -34,7 +34,7 @@ register("save_moment",
     note: z.string().max(2000).optional().describe("Why the moment mattered, in the user's words."),
   });
 register("rewind",
-  "Move the podcast back. Use when the user asks to rewind or go back.",
+  "Move the podcast back. Use when the user asks to rewind or go back. Does not work for Spotify episodes.",
   { seconds: z.number().int().min(1).max(600).optional().describe("Seconds to go back. Defaults to 30.") });
 register("add_note",
   "Add the user's note or next step to the latest saved moment. Saves a moment first if there is none.",

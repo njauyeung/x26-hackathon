@@ -19,6 +19,7 @@ The MCP server sends each call to the bridge, which passes it to the most recent
 
 ## Known gaps
 
+- **Spotify episodes.** `rewind` is refused. `save_moment` and `add_note` work only after the player has reported a position. See `spotify.md`.
 - **Approval cards.** VoiceOS's docs require a confirmation for tools that create or change things, so `save_moment` and `add_note` declare one. This adds a step to "save that". VoiceOS has a per-tool "Asks first" setting.
 - **Late position.** A typed command uses the position from when you started typing. A voice tool call uses the position when it reaches the player, after speech, agent time and any approval. The saved passage may start or end late. A transcript hook might record the position earlier; this isn't built.
 - **Manifest.** Written from the public manifest docs. Not checked with the VoiceOS validator.
