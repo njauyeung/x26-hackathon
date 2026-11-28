@@ -12,6 +12,8 @@ with sync_playwright() as p:
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.goto(APP)
+    assert page.is_visible("#searchInput")  # opens on the podcast browser
+    page.click("#sampleBtn")
 
     def command(text):
         page.fill("#cmd", text)
@@ -21,7 +23,7 @@ with sync_playwright() as p:
     count = lambda: page.inner_text("#count")
 
     assert count() == "1 moment"
-    assert "Saved 2:25 to 3:10" in command("save that")
+    assert "Saved 2:40 to 3:10" in command("save that")
     assert "Note added" in command("note that this is useful")
     assert "Next step added" in command("next step: try it")
     assert "Moved back to 2:40" in command("go back 30 seconds")

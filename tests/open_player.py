@@ -9,6 +9,7 @@ with sync_playwright() as p:
     page = browser.new_page()
     page.goto(sys.argv[1])
     page.wait_for_function("document.getElementById('bridge').textContent === 'Voice bridge ready.'")
+    page.click("#sampleBtn")
     print("ready", flush=True)
     # Pump browser events while waiting for the parent to close stdin.
     import select
