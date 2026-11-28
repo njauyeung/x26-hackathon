@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Marker Podcast Notes</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Source+Sans+3:wght@400;600;700&display=swap">
+<style>
+/* Layout: episode and transcript on the left, saved moments on the right, voice dock pinned below */
+:root{--bg:#eef1f6;--panel:#fff;--ink:#162033;--muted:#586479;--line:#d5dbe6;--accent:#2f49c9;--on-accent:#fff;--mark:#ffe45c;--mark-soft:#fff3ad;--on-mark:#162033;
+--display:"Bricolage Grotesque",ui-sans-serif,system-ui,sans-serif;--body:"Source Sans 3",ui-sans-serif,system-ui,sans-serif;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10151f;--panel:#19202d;--ink:#e8ecf4;--muted:#9da8bc;--line:#2d374a;--accent:#93a5ff;--on-accent:#10151f;--mark:#f2d63d;--mark-soft:#4a4318;--on-mark:#162033;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#10151f;--panel:#19202d;--ink:#e8ecf4;--muted:#9da8bc;--line:#2d374a;--accent:#93a5ff;--on-accent:#10151f;--mark:#f2d63d;--mark-soft:#4a4318;--on-mark:#162033;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--body)}
+h1,h2,h3{font-family:var(--display);margin:0;text-wrap:balance}
+h1{font-size:1.5rem}h2{font-size:1.15rem}
+button,input,textarea{font:inherit;color:inherit}
+button{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 12px;cursor:pointer;font-weight:600}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+input[type=text],input[type=url],textarea{width:100%;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:7px 10px}
+.wrap{max-width:1180px;margin:0 auto;padding:18px 16px 230px}
+header{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;margin-bottom:16px}
+.logo{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.logo h1 span{background:linear-gradient(transparent 55%,var(--mark) 55% 92%,transparent 92%);padding:0 4px}
+.sub{color:var(--muted)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px;align-items:start}
+@media (max-width:820px){.grid{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
+.time{font-variant-numeric:tabular-nums}
+.timeline{position:relative;height:34px;margin:14px 0 4px}
+.track{position:absolute;inset:13px 0;background:var(--line);border-radius:4px}
+.range{position:absolute;top:7px;height:20px;background:var(--mark);opacity:.85;border-radius:3px;min-width:4px}
+#seek{position:absolute;inset:0;width:100%;margin:0;background:transparent;-webkit-appearance:none;appearance:none}
+#seek::-webkit-slider-thumb{-webkit-appearance:none;width:5px;height:32px;background:var(--accent);border-radius:3px;cursor:pointer}
+#seek::-moz-range-thumb{width:5px;height:32px;background:var(--accent);border:0;border-radius:3px;cursor:pointer}
+.times{display:flex;justify-content:space-between;color:var(--muted);font-size:.9rem}
+#transcript{margin-top:14px;border-top:1px solid var(--line);max-height:430px;overflow-y:auto;position:relative}
+.line{display:grid;grid-template-columns:52px minmax(0,1fr);gap:10px;width:100%;text-align:left;border:0;border-radius:0;border-left:3px solid transparent;background:none;font-weight:400;padding:8px 8px}
+.line .t{color:var(--muted);font-size:.9rem}
+.line.saved .s{background:var(--mark-soft);box-decoration-break:clone;-webkit-box-decoration-break:clone;padding:0 3px}
+.line.now{border-left-color:var(--accent);font-weight:600}
+.moment{border-top:1px solid var(--line);padding:14px 0}
+.moment-head{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center}
+.stamp{background:var(--mark);color:var(--on-mark);padding:1px 8px;border-radius:3px;font-weight:700}
+blockquote{margin:8px 0;color:var(--muted);border-left:2px solid var(--line);padding-left:10px;max-height:5.2em;overflow-y:auto}
+label{display:block;font-size:.88rem;font-weight:600;margin:8px 0 3px}
+.trim{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:10px;font-size:.9rem}
+.trim span{display:flex;gap:4px;align-items:center}
+.trim button,.small{padding:2px 8px;font-size:.88rem}
+.tag{font-size:.8rem;color:var(--muted);border:1px solid var(--line);border-radius:99px;padding:0 8px}
+.empty{color:var(--muted);padding:20px 0}
+#exportBox{margin-top:12px}
+#exportText{height:220px;font:13px/1.45 ui-monospace,Menlo,monospace}
+.dock{position:fixed;left:0;right:0;bottom:0;background:var(--panel);border-top:2px solid var(--accent);padding:10px 16px 14px}
+.dock-in{max-width:1148px;margin:0 auto}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px}
+.chips button{white-space:nowrap;font-weight:400;font-size:.9rem;padding:3px 10px}
+#cmdForm{display:flex;gap:8px}
+#cmdForm input{flex:1;min-width:0}
+#card{margin-bottom:8px;border:1px solid var(--line);border-radius:8px;padding:8px 12px;max-height:110px;overflow-y:auto}
+.hint{font-size:.85rem;color:var(--muted);margin-top:5px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="logo"><h1><span>Marker</span></h1><div class="sub">Keep the good parts of a podcast, with why they mattered.</div></div>
+  <div class="row">
+    <button id="loadBtn">Load your episode</button>
+    <button id="exportBtn" class="primary">Export notes</button>
+  </div>
+</header>
+
+<section class="panel" id="loader" hidden style="margin-bottom:16px">
+  <h2>Load an episode you're allowed to use</h2>
+  <p class="sub">Your files stay in this browser. Marker doesn't transcribe yet, so add a .vtt or .srt transcript to see excerpts.</p>
+  <label for="audioFile">Audio file</label><input type="file" id="audioFile" accept="audio/*">
+  <label for="transcriptFile">Transcript (optional)</label><input type="file" id="transcriptFile" accept=".vtt,.srt">
+  <div class="row" style="margin-top:12px"><button id="openEpisode" class="primary">Open episode</button><button id="useSample">Return to sample</button><span id="loadError" role="alert"></span></div>
+</section>
+
+<section class="panel" id="exportBox" hidden style="margin-bottom:16px">
+  <h2>Your notes in Markdown</h2>
+  <label for="episodeLink">Episode link</label><input type="url" id="episodeLink" placeholder="https://">
+  <label><input type="checkbox" id="withExcerpts" checked> Include transcript excerpts (keep these for your own notes)</label>
+  <textarea id="exportText" readonly aria-label="Markdown export"></textarea>
+  <div class="row"><button id="copyBtn" class="primary">Copy notes</button><button id="closeExport">Close</button><span id="copyMsg" role="status"></span></div>
+</section>
+
+<main class="grid">
+  <section class="panel">
+    <div class="row" style="justify-content:space-between"><h2 id="epTitle"></h2><span class="tag" id="epTag"></span></div>
+    <div class="sub" id="showName"></div>
+    <div class="timeline"><div class="track"></div><div id="ranges"></div><input type="range" id="seek" min="0" step="1" value="0" aria-label="Playback position"></div>
+    <div class="times time"><span id="pos">0:00</span><span id="dur">0:00</span></div>
+    <div class="row" style="margin-top:8px">
+      <button id="back">Back 15s</button><button id="play" class="primary" style="min-width:84px">Play</button><button id="fwd">Forward 15s</button>
+      <button id="saveBtn">Save last 45s</button>
+    </div>
+    <div id="transcript" aria-label="Transcript"></div>
+  </section>
+  <section class="panel">
+    <div class="row" style="justify-content:space-between"><h2>Saved moments</h2><span class="sub" id="count"></span></div>
+    <div id="moments"></div>
+  </section>
+</main>
+</div>
+
+<div class="dock"><div class="dock-in">
+  <div id="card" role="status" aria-live="polite">Try a command. This box stands in for the VoiceOS card.</div>
+  <div class="chips" id="chips"></div>
+  <form id="cmdForm"><input type="text" id="cmd" autocomplete="off" placeholder="Type what you would say" aria-label="Simulated voice command"><button class="primary">Send</button></form>
+  <div class="hint">Simulated voice. VoiceOS isn't connected yet. Marker saves from the moment you start typing, as it would when you press a voice key.</div>
+</div></div>
+<audio id="audio" preload="metadata"></audio>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const SAMPLE_LINES = [
+ [0,"Welcome back to Second Draft, where we talk about how small teams actually ship."],
+ [14,"Today's question is why new hires take so long to feel useful."],
+ [29,"My guest ran onboarding for a twelve person product team."],
+ [43,"Let me start with the mistake. We handed people a forty page document on day one."],
+ [58,"Nobody remembered it, and then we were surprised when they asked the same things again."],
+ [74,"So we asked each new person to keep a list of every moment they got stuck."],
+ [90,"That list turned out to be far more honest than any survey we had run."],
+ [105,"The same five blockers showed up for almost everyone."],
+ [121,"We fixed those five before the next person joined."],
+ [136,"The second change was giving a real task in the first week."],
+ [152,"It had to be small enough to finish, and visible enough that someone would notice."],
+ [168,"Finishing something early mattered more than reading everything."],
+ [184,"Here's the part people skip: the new hire should write the guide for the next one."],
+ [201,"They still remember what was confusing. After three months, that memory is gone."],
+ [217,"We gave them one page and thirty minutes. That was the whole process."],
+ [233,"What would you do differently now?"],
+ [244,"I'd review the stuck list every Friday instead of waiting for the end of the month."],
+ [262,"A week is short enough that you can still help the person who raised it."],
+ [279,"If you only try one thing, start the list. It costs nothing."],
+ [294,"That's it for this episode. Thanks for listening."]
+].map(([start,text],i,a) => ({start, end: a[i+1] ? a[i+1][0] : 310, text}));
+const SAMPLE = {id:"sample", title:"The first week problem", show:"Second Draft (made-up sample show)", duration:310, lines:SAMPLE_LINES, sample:true, link:""};
+const EXAMPLES = [{id:1,start:74,end:121,note:"Try a stuck list with our next new teammate.",next:"Draft a one line template",example:true}];
+
+let ep = SAMPLE, moments = [], pos = 190, playing = false, hasAudio = false, clipEnd = null, heardAt = null, lastTouched = null, nextId = 2, timer = null, undo = null;
+const audio = $("audio");
+const fmt = s => { s=Math.max(0,Math.floor(s)); const h=Math.floor(s/3600), m=Math.floor(s%3600/60), ss=String(s%60).padStart(2,"0"); return h ? h+":"+String(m).padStart(2,"0")+":"+ss : m+":"+ss; };
+const clamp = (v,a,b) => Math.min(b,Math.max(a,v));
+const el = (tag, props={}, ...kids) => { const n=Object.assign(document.createElement(tag),props); n.append(...kids); return n; };
+const linesIn = (a,b) => ep.lines.filter(l => l.end > a && l.start < b);
+const excerpt = m => linesIn(m.start,m.end).map(l=>l.text).join(" ");
+
+function store(){ try{ localStorage.setItem("marker:"+ep.id, JSON.stringify({moments,nextId,link:ep.link})); }catch(e){} }
+function restore(fallback){
+  moments = fallback.map(m=>({...m})); nextId = 2;
+  try{ const d = JSON.parse(localStorage.getItem("marker:"+ep.id)); if(d){ moments=d.moments; nextId=d.nextId; ep.link=d.link||""; } }catch(e){}
+  lastTouched = moments.length ? moments[moments.length-1].id : null; undo=null;
+}
+
+/* Player. The sample has no audio, so a clock stands in for it. */
+function setPos(s){ pos = clamp(s,0,ep.duration); if(hasAudio) audio.currentTime = pos; tickUI(); }
+function setPlaying(on){
+  playing = on; $("play").textContent = on ? "Pause" : "Play";
+  clearInterval(timer);
+  if(hasAudio){ if(on) audio.play().catch(()=>{ setPlaying(false); say("The browser blocked playback. Press Play again."); }); else audio.pause(); }
+  else if(on){ timer = setInterval(()=>{ pos += .25; checkEnd(); tickUI(); },250); }
+}
+function checkEnd(){
+  if(clipEnd!==null && pos>=clipEnd){ clipEnd=null; setPlaying(false); }
+  if(pos>=ep.duration){ pos=ep.duration; setPlaying(false); }
+}
+audio.addEventListener("timeupdate",()=>{ if(hasAudio){ pos=audio.currentTime; checkEnd(); tickUI(); }});
+audio.addEventListener("ended",()=>setPlaying(false));
+
+let nowIdx = -2;
+function tickUI(){
+  $("pos").textContent = fmt(pos); $("seek").value = Math.floor(pos);
+  const i = ep.lines.findIndex(l => pos>=l.start && pos<l.end);
+  if(i!==nowIdx){
+    const rows = $("transcript").querySelectorAll(".line");
+    rows[nowIdx]?.classList.remove("now"); rows[i]?.classList.add("now"); nowIdx=i;
+    if(rows[i]){ const box=$("transcript"); box.scrollTop = rows[i].offsetTop - box.clientHeight/2; }
+  }
+}
+
+/* Actions. These are the functions an MCP server would call. */
+const Marker = {
+  save_moment({seconds=45, at=pos, note=""}={}){
+    const end = clamp(Math.round(at),0,ep.duration), start = Math.max(0,end-seconds);
+    if(end-start<1) return {message:"Nothing to save yet. Play a little of the episode first."};
+    const m = {id:nextId++, start, end, note, next:""}; moments.push(m); lastTouched=m.id; changed();
+    return {message:`Saved ${fmt(start)} to ${fmt(end)}.` + (note?" Your note is attached.":" Say “note” and why it mattered."), moment:m};
+  },
+  rewind({seconds=30}={}){ clipEnd=null; setPos(pos-seconds); return {message:`Moved back to ${fmt(pos)}.`}; },
+  add_note({text, at=pos, field="note"}){
+    let m = moments.find(x=>x.id===lastTouched);
+    if(!m){ const r=this.save_moment({at}); if(!r.moment) return r; m=r.moment; }
+    m[field] = m[field] ? m[field]+" "+text : text; changed();
+    return {message:`${field==="note"?"Note":"Next step"} added to ${fmt(m.start)}: ${text}`};
+  },
+  list_moments(){
+    if(!moments.length) return {message:"You haven't saved anything from this episode yet."};
+    return {message:`${moments.length} saved from this episode.`, items:[...moments].sort((a,b)=>a.start-b.start).map(m=>`${fmt(m.start)}  ${m.note || "No note yet"}`)};
+  }
+};
+window.Marker = Marker;
+
+function handleCommand(raw, at){
+  const text = raw.trim(), t = text.toLowerCase().replace(/[.!?]+$/,""); let m;
+  if(m = text.match(/^next step[:,]?\s+(.+)$/i)) return Marker.add_note({text:m[1], at, field:"next"});
+  if(m = text.match(/^(?:add (?:a )?)?note(?: that)?[:,]?\s+(.+)$/i)) return Marker.add_note({text:m[1], at});
+  if(m = t.match(/^save (?:that|this)$|^save the last (\d+) seconds?$/)) return Marker.save_moment({at, seconds:m[1]?+m[1]:45});
+  if(m = t.match(/^(?:go back|rewind)(?: (\d+)(?: seconds?)?)?$/)) return Marker.rewind({seconds:m[1]?+m[1]:30});
+  if(/what.*(saved|ideas)|^list (my )?(notes|moments)$/.test(t)) return Marker.list_moments();
+  if(t==="play"||t==="resume"){ setPlaying(true); return {message:"Playing."}; }
+  if(t==="pause"||t==="stop"){ setPlaying(false); return {message:`Paused at ${fmt(pos)}.`}; }
+  return {message:"Marker didn't catch that. Try “save that”, “go back 30 seconds” or “note” followed by your idea."};
+}
+function say(msg, items){
+  const c=$("card"); c.replaceChildren(el("div",{textContent:msg}));
+  if(items) items.forEach(i=>c.append(el("div",{className:"time",textContent:i})));
+}
+
+/* Rendering */
+function changed(){ store(); renderMoments(); renderMarks(); if(!$("exportBox").hidden) renderExport(); }
+function renderMarks(){
+  $("ranges").replaceChildren(...moments.map(m=>{ const d=el("div",{className:"range"}); d.style.left=(m.start/ep.duration*100)+"%"; d.style.width=((m.end-m.start)/ep.duration*100)+"%"; return d; }));
+  $("transcript").querySelectorAll(".line").forEach((r,i)=>{ const l=ep.lines[i]; r.classList.toggle("saved", moments.some(m=>l.end>m.start && l.start<m.end)); });
+}
+function renderEpisode(){
+  $("epTitle").textContent=ep.title; $("showName").textContent=ep.show;
+  $("epTag").textContent = ep.sample ? "Sample: text only, no sound" : "Your file";
+  $("dur").textContent=fmt(ep.duration); $("seek").max=Math.floor(ep.duration); $("episodeLink").value=ep.link||"";
+  nowIdx=-2;
+  if(ep.lines.length) $("transcript").replaceChildren(...ep.lines.map(l=>{
+    const b=el("button",{className:"line",type:"button"}, el("span",{className:"t time",textContent:fmt(l.start)}), el("span",{}, el("span",{className:"s",textContent:l.text})));
+    b.onclick=()=>{ clipEnd=null; setPos(l.start); }; return b; }));
+  else $("transcript").replaceChildren(el("div",{className:"empty",textContent:"No transcript loaded. You can still save moments and add notes."}));
+}
+function trim(m, key, delta){
+  if(key==="start") m.start = clamp(m.start+delta,0,m.end-5>0?m.end-5:0);
+  else m.end = clamp(m.end+delta,Math.min(m.start+5,ep.duration),ep.duration);
+  lastTouched=m.id; changed(); document.querySelector(`[data-k="${m.id}${key}${delta}"]`)?.focus();
+}
+function renderMoments(){
+  $("count").textContent = moments.length + (moments.length===1?" moment":" moments");
+  const list = [...moments].sort((a,b)=>a.start-b.start).map(m=>{
+    const btn=(label,fn,cls="small")=>el("button",{type:"button",className:cls,textContent:label,onclick:fn});
+    const trimBtn=(label,key,d)=>{ const b=btn(label,()=>trim(m,key,d)); b.dataset.k=`${m.id}${key}${d}`; b.setAttribute("aria-label",`${d<0?"Move earlier":"Move later"}: ${key}`); return b; };
+    const field=(key,label,ph)=>{ const id=key+m.id; const i=el(key==="note"?"textarea":"input",{id,value:m[key],placeholder:ph,rows:2}); if(key!=="note") i.type="text";
+      i.oninput=()=>{ m[key]=i.value; lastTouched=m.id; store(); if(!$("exportBox").hidden) renderExport(); }; return [el("label",{htmlFor:id,textContent:label}), i]; };
+    return el("article",{className:"moment"},
+      el("div",{className:"moment-head"},
+        el("div",{className:"row"}, el("span",{className:"stamp time",textContent:`${fmt(m.start)} to ${fmt(m.end)}`}), ...(m.example?[el("span",{className:"tag",textContent:"Example"})]:[])),
+        el("div",{className:"row"}, btn("Play clip",()=>{ setPos(m.start); clipEnd=m.end; lastTouched=m.id; setPlaying(true); }),
+          btn("Delete",()=>{ undo=m; moments=moments.filter(x=>x!==m); if(lastTouched===m.id) lastTouched=null; changed(); say("Moment deleted."); $("card").append(btn("Undo",()=>{ if(undo){ moments.push(undo); lastTouched=undo.id; undo=null; changed(); say("Moment restored."); }})); }))),
+      el("blockquote",{textContent: excerpt(m) || "No transcript for this part."}),
+      ...field("note","Why it mattered","What made you save this?"),
+      ...field("next","Next step (optional)","What will you do with it?"),
+      el("div",{className:"trim"},
+        el("span",{}, "Start", trimBtn("−5s","start",-5), trimBtn("+5s","start",5)),
+        el("span",{}, "End", trimBtn("−5s","end",-5), trimBtn("+5s","end",5))));
+  });
+  $("moments").replaceChildren(...(list.length?list:[el("div",{className:"empty",textContent:"Play the episode. When you hear something useful, press S or say “save that”."})]));
+}
+function renderExport(){
+  const out=[`# ${ep.title}`, `Show: ${ep.show}`]; if(ep.link) out.push(`Episode: ${ep.link}`);
+  [...moments].sort((a,b)=>a.start-b.start).forEach(m=>{
+    out.push("",`## ${fmt(m.start)} to ${fmt(m.end)}`, m.note || "_No note yet._");
+    if(m.next) out.push("",`- [ ] ${m.next}`);
+    if($("withExcerpts").checked && excerpt(m)) out.push("",`> ${excerpt(m)}`);
+  });
+  $("exportText").value=out.join("\n");
+}
+
+/* Loading a person's own episode */
+function parseTranscript(src){
+  const sec = s => s.replace(",",".").split(":").reduce((a,p)=>a*60+parseFloat(p),0);
+  return src.replace(/\r/g,"").split(/\n\n+/).map(block=>{
+    const rows=block.split("\n"), i=rows.findIndex(r=>r.includes("-->")); if(i<0) return null;
+    const [a,b]=rows[i].split("-->").map(s=>sec(s.trim().split(/\s+/)[0]));
+    const text=rows.slice(i+1).join(" ").replace(/<[^>]+>/g,"").trim();
+    return text && isFinite(a) && isFinite(b) ? {start:a,end:b,text} : null;
+  }).filter(Boolean);
+}
+function openEpisode(next, fallback){
+  setPlaying(false); clipEnd=null; ep=next; restore(fallback); renderEpisode(); renderMoments(); renderMarks(); setPos(next.sample?190:0);
+  $("loader").hidden=true; $("exportBox").hidden=true;
+}
+$("openEpisode").onclick = async ()=>{
+  const a=$("audioFile").files[0], tf=$("transcriptFile").files[0], err=$("loadError"); err.textContent="";
+  if(!a){ err.textContent="Choose an audio file first."; return; }
+  const lines = tf ? parseTranscript(await tf.text()) : [];
+  if(tf && !lines.length){ err.textContent="No timed lines found. Check that the transcript is .vtt or .srt."; return; }
+  setPlaying(false); if(audio.src) URL.revokeObjectURL(audio.src);
+  audio.onloadedmetadata=()=>{ if(!isFinite(audio.duration)){ err.textContent="Couldn't read this file's length. Try an MP3."; return; }
+    hasAudio=true; openEpisode({id:a.name+":"+a.size, title:a.name.replace(/\.[^.]+$/,""), show:"Your episode", duration:audio.duration, lines, sample:false, link:""}, []); say("Episode loaded."); };
+  audio.onerror=()=>{ err.textContent="This browser can't play that file. Try an MP3."; };
+  hasAudio=false; audio.src=URL.createObjectURL(a);
+};
+$("useSample").onclick=()=>{ setPlaying(false); hasAudio=false; openEpisode(SAMPLE,EXAMPLES); say("Back to the sample episode."); };
+
+/* Wiring */
+$("play").onclick=()=>{ clipEnd=null; setPlaying(!playing); };
+$("back").onclick=()=>{ clipEnd=null; setPos(pos-15); };
+$("fwd").onclick=()=>{ clipEnd=null; setPos(pos+15); };
+$("seek").oninput=e=>{ clipEnd=null; setPos(+e.target.value); };
+$("saveBtn").onclick=()=>say(Marker.save_moment().message);
+$("loadBtn").onclick=()=>{ $("loader").hidden=!$("loader").hidden; window.scrollTo(0,0); };
+$("exportBtn").onclick=()=>{ $("exportBox").hidden=false; $("copyMsg").textContent=""; renderExport(); window.scrollTo(0,0); };
+$("closeExport").onclick=()=>$("exportBox").hidden=true;
+$("withExcerpts").onchange=renderExport;
+$("episodeLink").oninput=e=>{ ep.link=e.target.value.trim(); store(); renderExport(); };
+$("copyBtn").onclick=async ()=>{ try{ await navigator.clipboard.writeText($("exportText").value); $("copyMsg").textContent="Copied."; }catch(e){ $("exportText").select(); $("copyMsg").textContent="Press Ctrl+C or Command+C to copy the selected text."; } };
+$("cmd").oninput=e=>{ if(!e.target.value) heardAt=null; else if(heardAt===null) heardAt=pos; };
+function send(text){ if(!text.trim()) return; const r=handleCommand(text, heardAt ?? pos); heardAt=null; say(r.message, r.items); }
+$("cmdForm").onsubmit=e=>{ e.preventDefault(); send($("cmd").value); $("cmd").value=""; };
+["Save that","Go back 30 seconds","Note that we should try this during onboarding","Next step: draft the template","What have I saved?"].forEach(c=>$("chips").append(el("button",{type:"button",textContent:c,onclick:()=>{ heardAt=null; send(c); }})));
+document.addEventListener("keydown",e=>{
+  if(e.target.closest("input,textarea,button") || e.metaKey||e.ctrlKey||e.altKey) return;
+  if(e.code==="Space"){ e.preventDefault(); $("play").click(); } else if(e.key.toLowerCase()==="s") $("saveBtn").click();
+});
+openEpisode(SAMPLE,EXAMPLES);
+</script>
+</body>
+</html>
