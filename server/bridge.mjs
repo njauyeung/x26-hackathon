@@ -1,12 +1,21 @@
-// Local bridge: serves the web app and passes tool calls to the open player.
+// Local bridge: serves the web app, passes tool calls to the open Marker tab,
+// and offers the same tools as a small REST API on this computer.
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 
 const PORT = Number(process.env.MARKER_PORT || 4317);
-const PAGE = new URL("../web/index.html", import.meta.url);
-const TOOLS = new Set(["save_moment", "rewind", "add_note", "list_moments"]);
+const WEB = new URL("../web/", import.meta.url);
+const FILES = {
+  "/": ["index.html", "text/html; charset=utf-8"],
+  "/index.html": ["index.html", "text/html; charset=utf-8"],
+  "/app.js": ["app.js", "text/javascript; charset=utf-8"],
+  "/styles.css": ["styles.css", "text/css; charset=utf-8"],
+};
+export const TOOLS = ["save_moment", "rewind", "add_note", "list_moments", "pause_episode", "resume_episode",
+  "start_recording", "stop_recording", "get_recording", "save_episode_draft"];
 const HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`]);
+const WAIT_MS = 15000; // starting a recording can wait on the microphone prompt
 
 let player = null;            // the most recently connected tab
 const players = new Set();
@@ -17,13 +26,29 @@ const send = (res, status, body) => {
   res.end(JSON.stringify(body));
 };
 
-async function readJson(req) {
+async function readJson(req, max = 2_000_000) {
   let raw = "";
   for await (const chunk of req) {
     raw += chunk;
-    if (raw.length > 100_000) throw new Error("Body too large");
+    if (raw.length > max) throw new Error("Body too large");
   }
-  return JSON.parse(raw);
+  return raw ? JSON.parse(raw) : {};
+}
+
+// Sends one tool call to the open tab and waits for its answer.
+async function run(tool, args) {
+  if (!TOOLS.includes(tool)) return [400, { error: "Unknown tool" }];
+  if (args === null || typeof args !== "object" || Array.isArray(args)) return [400, { error: "Arguments must be a JSON object" }];
+  if (!player) return [409, { error: `No Marker tab is open. Open http://127.0.0.1:${PORT} and try again.` }];
+  const id = randomUUID();
+  const result = await new Promise((resolve) => {
+    const timer = setTimeout(() => { pending.delete(id); resolve(null); }, WAIT_MS);
+    pending.set(id, (value) => { clearTimeout(timer); pending.delete(id); resolve(value); });
+    player.write(`data: ${JSON.stringify({ id, tool, args })}\n\n`);
+  });
+  return result
+    ? [200, result]
+    : [504, { error: "The Marker tab didn't answer. Check it before trying again." }];
 }
 
 createServer(async (req, res) => {
@@ -34,12 +59,14 @@ createServer(async (req, res) => {
   if (req.method === "POST" && !String(req.headers["content-type"]).startsWith("application/json"))
     return send(res, 415, { error: "Send JSON" });
 
+  const path = req.url.split("?")[0];
   try {
-    if (req.method === "GET" && req.url === "/") {
-      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-      return res.end(await readFile(PAGE));
+    if (req.method === "GET" && FILES[path]) {
+      const [file, type] = FILES[path];
+      res.writeHead(200, { "Content-Type": type, "Cache-Control": "no-store" });
+      return res.end(await readFile(new URL(file, WEB)));
     }
-    if (req.method === "GET" && req.url === "/events") {
+    if (req.method === "GET" && path === "/events") {
       res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store" });
       res.write(": connected\n\n");
       players.add(res);
@@ -50,25 +77,34 @@ createServer(async (req, res) => {
       });
       return;
     }
-    if (req.method === "POST" && req.url === "/api/command") {
-      const { tool, args = {} } = await readJson(req);
-      if (!TOOLS.has(tool)) return send(res, 400, { error: "Unknown tool" });
-      if (!player) return send(res, 409, { error: `No player is open. Open http://127.0.0.1:${PORT} and try again.` });
-      const id = randomUUID();
-      const result = await new Promise((resolve) => {
-        const timer = setTimeout(() => { pending.delete(id); resolve(null); }, 5000);
-        pending.set(id, (value) => { clearTimeout(timer); pending.delete(id); resolve(value); });
-        player.write(`data: ${JSON.stringify({ id, tool, args })}\n\n`);
-      });
-      return result
-        ? send(res, 200, result)
-        : send(res, 504, { error: "The player didn't answer. Check the Marker tab before trying again." });
-    }
-    if (req.method === "POST" && req.url === "/api/result") {
+    if (req.method === "POST" && path === "/api/result") {
       const { id, result } = await readJson(req);
       pending.get(id)?.(result);
       return send(res, 200, { ok: true });
     }
+    // Used by server/mcp.mjs.
+    if (req.method === "POST" && path === "/api/command") {
+      const { tool, args = {} } = await readJson(req, 100_000);
+      return send(res, ...(await run(tool, args)));
+    }
+    // Reads a public https file for the page, such as a show's feed or transcript, when that site blocks browsers.
+    if (req.method === "POST" && path === "/api/fetch") {
+      const { url } = await readJson(req, 10_000);
+      let u;
+      try { u = new URL(url); } catch { return send(res, 400, { error: "Bad URL" }); }
+      if (u.protocol !== "https:" || u.hostname === "localhost" || /^[\d.]+$|:/.test(u.hostname))
+        return send(res, 400, { error: "Only public https addresses" });
+      const r = await fetch(u, { signal: AbortSignal.timeout(10000), headers: { "User-Agent": "MRKR/0.2 (podcast notes prototype)" } });
+      const text = await r.text();
+      if (!r.ok) return send(res, 502, { error: `The site answered ${r.status}` });
+      if (text.length > 10_000_000) return send(res, 413, { error: "File too large" });
+      return send(res, 200, { text });
+    }
+    // REST API: GET /api/v1/tools, POST /api/v1/tools/<name> with a JSON object of arguments.
+    if (req.method === "GET" && path === "/api/v1/tools")
+      return send(res, 200, { tools: TOOLS, docs: "docs/api.md", playerOpen: !!player });
+    const m = path.match(/^\/api\/v1\/tools\/([a-z_]+)$/);
+    if (req.method === "POST" && m) return send(res, ...(await run(m[1], await readJson(req, 100_000))));
     send(res, 404, { error: "Not found" });
   } catch (err) {
     send(res, 400, { error: err.message });

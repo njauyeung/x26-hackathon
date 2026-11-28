@@ -1,11 +1,11 @@
 {
-  "name": "marker",
-  "version": "0.1.0",
+  "name": "mrkr",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "scripts": {
     "start": "node server/bridge.mjs",
-    "test": "python3 tests/smoke_test.py && python3 tests/spotify_test.py && node tests/bridge_test.mjs"
+    "test": "python3 tests/smoke_test.py && python3 tests/spotify_test.py && python3 tests/app_test.py && node tests/bridge_test.mjs"
   },
   "engines": {
     "node": ">=20"

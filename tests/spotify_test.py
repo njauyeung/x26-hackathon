@@ -75,29 +75,33 @@ with sync_playwright() as p:
 
     page.evaluate("__emit(754, 3600)")
     assert "12:34" in page.inner_text("#posStatus")
-    assert "Saved 11:49 to 12:34" in command("save that")
+    calls = lambda: page.evaluate("window.__calls")
+
+    # The voice key saves the last 30 seconds and pauses Spotify so you can comment.
+    result = command("save that")
+    assert "Saved 12:04 to 12:34" in result and "Paused" in result
+    assert calls() == [["pause"]]
     assert "Note added" in command("note that this matters")
+    assert calls() == [["pause"]]
 
-    # Voice and typed commands never move the Spotify player.
-    for text in ["go back 30 seconds", "rewind", "play", "pause", "resume", "stop"]:
-        assert "doesn't control Spotify" in command(text), text
-    assert "doesn't control Spotify" in page.evaluate("Marker.rewind().message")
-    page.evaluate("document.activeElement.blur()")
-    page.keyboard.press("Space")
-    page.wait_for_timeout(400)
-    page.evaluate("Marker.save_moment(); Marker.add_note({text:'x'}); Marker.list_moments()")
-    assert page.evaluate("window.__calls") == []
+    # Voice controls the Spotify player too (demo choice; see docs/spotify.md).
+    assert "Moved back to 12:04" in command("go back 30 seconds")
+    assert "Playing" in command("play")
+    assert "Paused" in command("pause")
+    assert calls()[1:] == [["seek", 724], ["resume"], ["pause"]]
+    page.evaluate("window.__calls = []")
+    page.evaluate("Marker.add_note({text:'x'}); Marker.list_moments()")
+    assert calls() == []
 
-    # A click on the page may jump to a saved moment.
     page.get_by_role("button", name="Jump to start").first.click()
-    assert page.evaluate("window.__calls") == [["resume"], ["seek", 709]]
+    assert calls() == [["resume"], ["seek", 724]]
 
     page.fill("#atTime", "banana")
     page.press("#atTime", "Enter")
     assert "minutes and seconds" in page.inner_text("#card")
     page.fill("#atTime", "1:02:03")
     page.press("#atTime", "Enter")
-    assert "Saved 1:01:18 to 1:02:03" in page.inner_text("#card")
+    assert "Saved 1:01:33 to 1:02:03" in page.inner_text("#card")
 
     page.fill("#epLabel", "My test episode")
     page.click("#exportBtn")
@@ -110,8 +114,9 @@ with sync_playwright() as p:
 
     page.reload()
     page.wait_for_function("!!window.__listeners?.playback_update")
-    assert page.inner_text("#epTitle") == "My test episode" and page.locator(".moment").count() == 3
+    assert page.inner_text("#epTitle") == "My test episode" and page.locator(".moment").count() == 2
 
+    page.click("#backBtn")
     page.click("#sampleBtn")
     assert page.inner_text("#epTitle") == "The first week problem" and "#spotify" not in page.url
     assert "Moved back to 2:40" in command("go back 30 seconds")
@@ -127,7 +132,7 @@ with sync_playwright() as p:
     assert "can't read the position" in other.inner_text("#posStatus")
     other.fill("#atTime", "5:00")
     other.press("#atTime", "Enter")
-    assert "Saved 4:15 to 5:00" in other.inner_text("#card")
+    assert "Saved 4:30 to 5:00" in other.inner_text("#card")
 
     assert not errors, errors
     browser.close()
