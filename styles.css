@@ -20,7 +20,7 @@ input[type=text],input[type=url],input[type=search],textarea{width:100%;backgrou
 /* Shell */
 .app{display:grid;grid-template-columns:var(--side) minmax(0,1fr);min-height:100vh}
 .side{position:sticky;top:0;height:100vh;background:var(--panel);border-right:1px solid var(--line);padding:18px 12px;display:flex;flex-direction:column;gap:22px;z-index:3}
-.wordmark{font:800 1.75rem/1 var(--display);letter-spacing:-.03em;color:var(--ink);background:linear-gradient(var(--mark),var(--mark)) left bottom/100% 5px no-repeat;padding:0 1px 7px;margin-left:8px;align-self:flex-start}
+.wordmark{font:800 1.75rem/1 var(--display);letter-spacing:-.03em;color:var(--ink);margin-left:8px;align-self:flex-start}
 .side nav{display:flex;flex-direction:column;gap:4px}
 .side nav a{display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:8px;color:var(--ink);text-decoration:none;font-weight:600;min-height:44px}
 .side nav a:hover{background:var(--bg)}
@@ -100,7 +100,7 @@ blockquote{margin:8px 0;color:var(--muted);border-left:2px solid var(--line);pad
 .trim button,.small{padding:2px 8px;font-size:.88rem}
 #exportBox{margin-bottom:16px}
 #exportText,#allExport{height:220px;font:13px/1.45 ui-monospace,Menlo,monospace}
-#spotifyHost{margin-top:12px;min-height:232px}
+#spotifyHost{margin-top:12px}#spotifyHost:has(iframe),#spotifyHost:has(div:empty){min-height:232px}
 #spotifyHost iframe{display:block;width:100%;border:0}
 .status{margin-top:10px;border-left:4px solid var(--mark);padding:4px 10px}
 .manual{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -132,19 +132,48 @@ blockquote{margin:8px 0;color:var(--muted);border-left:2px solid var(--line);pad
 #recTranscript{max-height:320px;overflow-y:auto}
 #draftNotes{min-height:180px}
 .hint{font-size:.85rem;color:var(--muted);margin-top:5px}
+.search-top{margin:4px 0 4px}.search-top input{font-size:1.05rem;padding:10px 14px}
+#searchStatus:empty{display:none}
+.lib-row{margin-bottom:8px}.lib-row h2{margin-bottom:10px}
+.lib-row .empty{padding:8px 0}
+h3.group{margin:6px 0 10px;color:var(--muted);font-size:.95rem}
+#results{margin-bottom:12px}#results>.row{margin-bottom:8px}
+.card .src{font-size:.78rem;color:var(--muted)}
+.linkish{background:none;border:0;padding:0;color:var(--accent);text-decoration:underline;font-weight:600}
+.more{margin:6px 0 16px}
+.connect{display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:18px}
+.connect p{margin:2px 0 0}
+#spotifySetup{margin-bottom:18px}.steps{padding-left:20px}.steps li{margin:6px 0}
+code{background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:0 4px;overflow-wrap:anywhere}
+.now{display:grid;grid-template-columns:96px minmax(0,1fr) auto;gap:16px;align-items:center;margin-bottom:18px}
+.now .art{width:96px;height:96px;border-radius:8px}
+.now .label{font-size:.85rem;font-weight:700;color:var(--accent)}
+@media (max-width:600px){.now{grid-template-columns:64px minmax(0,1fr)}.now .art{width:64px;height:64px}.now button{grid-column:1/-1}}
+#spotifyStatus{margin-bottom:8px}#spotifyStatus button{font-size:.85rem;padding:3px 10px}
+#epArt .art{width:72px;height:72px;border-radius:8px}
 #epFacts{margin:6px 0 0}
 #epAbout{margin-top:8px}#epAbout summary{cursor:pointer;font-weight:600}
 #epDesc{white-space:pre-line;max-height:12em;overflow-y:auto;color:var(--muted)}
 #txStatus{margin:12px 0 0;font-size:.92rem}#txStatus:empty{display:none}
 
 /* Voice dock */
-.dock{position:fixed;left:var(--side);right:0;bottom:0;background:var(--panel);border-top:2px solid var(--accent);padding:10px 16px 14px;z-index:4}
-.dock-in{max-width:1180px;margin:0 auto}
+.dock{position:fixed;left:var(--side);right:0;bottom:0;background:var(--panel);border-top:1px solid var(--line);box-shadow:0 -6px 18px rgba(0,0,0,.08);padding:10px 16px 12px;z-index:4}
+.dock-in{max-width:1180px;margin:0 auto;display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:6px 16px;align-items:center}
+.np{display:flex;gap:10px;align-items:center;min-width:0}
+.np-art .art{width:48px;height:48px;border-radius:6px}.np-art .art-ph{font-size:1.2rem}
+.np-text{display:flex;flex-direction:column;min-width:0;flex:1}
+.np-text strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.np-ctrl{display:flex;gap:6px}.np-ctrl button{min-height:40px}
+#npPlay{min-width:72px}
+.dock-foot{grid-column:2;display:flex;gap:12px;align-items:baseline;min-height:1.4em;font-size:.9rem}
+.preview{color:var(--muted);white-space:nowrap}
+.dock .chips{grid-column:1/-1}.dock .chips:empty{display:none}
+@media (max-width:760px){.dock-in{grid-template-columns:minmax(0,1fr)}.dock-foot{grid-column:1;flex-wrap:wrap}}
 .chips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px}
 .chips button{white-space:nowrap;font-weight:400;font-size:.9rem;padding:3px 10px}
 #cmdForm{display:flex;gap:8px}
 #cmdForm input{flex:1;min-width:0}
-#card{margin-bottom:8px;border:1px solid var(--line);border-radius:8px;padding:8px 12px;max-height:110px;overflow-y:auto}
+#card{max-height:72px;overflow-y:auto;flex:1;min-width:0}#card:empty{display:none}
 
 /* Narrow screens: sidebar becomes a top bar */
 @media (max-width:760px){
@@ -153,7 +182,7 @@ blockquote{margin:8px 0;color:var(--muted);border-left:2px solid var(--line);pad
   .wordmark{font-size:1.2rem}
   .side nav{flex-direction:row;overflow-x:auto}
   .side nav a{padding:8px 10px;min-height:40px}
-  .wordmark{padding-bottom:5px;margin-left:2px}
+  .wordmark{margin-left:2px}
   .side-foot{display:none}
   .dock{left:0}
   .big{width:110px;height:110px}
