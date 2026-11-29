@@ -47,7 +47,7 @@ try {
   await new Promise((resolve, reject) => { page.stdout.once("data", resolve); page.once("exit", () => reject(new Error("Player failed to open"))); });
 
   assert.match((await call("save_moment", { note: "voice note" })).text, /Saved 2:40 to 3:10/);
-  assert.match((await call("add_note", { text: "try Friday", field: "next" })).text, /Next step added/);
+  assert.match((await call("add_note", { text: "try Friday" })).text, /Note added/);
   assert.match((await call("rewind", { seconds: 30 })).text, /Moved back to 2:40/);
   const list = (await call("list_moments")).text;
   assert.match(list, /2 saved/);

@@ -103,6 +103,7 @@ with sync_playwright() as p:
     page.goto(APP)
 
     def command(text):
+        page.evaluate("document.getElementById('typeBox').open = true")
         page.fill("#cmd", text)
         page.press("#cmd", "Enter")
         page.wait_for_timeout(150)
@@ -114,8 +115,11 @@ with sync_playwright() as p:
     # Library: chart and categories as rows of cards; no separate link box.
     page.wait_for_selector("#row-top .card")
     assert "Chart Show" in page.inner_text("#row-top")
-    page.wait_for_selector("#row-business .card")
-    assert page.locator("#rows .lib-row").count() == 7
+    assert page.locator("#rows .lib-row").count() == 1 and page.locator("#cats button").count() == 12
+    page.get_by_role("button", name="Business").click()
+    page.wait_for_selector("#shows .card")
+    assert "Business show 0" in page.inner_text("#shows")
+    page.click("#clearSearch")
     assert page.locator("#spotifyLink").count() == 0
     assert page.is_visible("#spotifyConnect")
     assert page.inner_text("#npTitle") == "Nothing playing" and page.is_disabled("#npPlay")
@@ -147,15 +151,16 @@ with sync_playwright() as p:
     assert page.inner_text("#npTitle") == "Playing Episode" and page.inner_text("#epTitle") == "Playing Episode"
     assert page.locator("#epArt img").count() == 1
     assert page.inner_text("#npPlay") == "Pause"
-    assert "Enter saves 12:" in page.inner_text("#savePreview")
+    assert "“Save that” keeps 12:" in page.inner_text("#savePreview")
 
     # Typing a note: saved at the moment typing started, without pausing.
+    page.evaluate("document.getElementById('typeBox').open = true")
     page.fill("#cmd", "great point about pricing")
     assert page.inner_text("#savePreview").startswith("Saves ")
     page.press("#cmd", "Enter")
     page.wait_for_timeout(150)
     assert "Saved 12:" in page.inner_text("#card") and "Paused" not in page.inner_text("#card")
-    assert "great point about pricing" in page.input_value(".moment textarea")
+    assert "Great point about pricing" in page.inner_text(".moment .note")
     assert state["calls"] == []
 
     # Voice-style commands: save pauses, go plays, back seeks.

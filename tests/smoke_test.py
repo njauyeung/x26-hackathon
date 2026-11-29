@@ -16,34 +16,37 @@ with sync_playwright() as p:
     page.click("#sampleBtn")
 
     def command(text):
+        page.evaluate("document.getElementById('typeBox').open = true")
         page.fill("#cmd", text)
         page.press("#cmd", "Enter")
         return page.inner_text("#card")
 
     count = lambda: page.inner_text("#count")
 
-    assert count() == "1 moment"
+    assert count() == "1 bookmark"
     assert "Saved 2:40 to 3:10" in command("save that")
     assert "Note added" in command("note that this is useful")
-    assert "Next step added" in command("next step: try it")
     assert "Moved back to 2:40" in command("go back 30 seconds")
     assert "2 saved" in command("what have I saved?")
     assert "Saved 2:10 to 2:40" in command("a typed note")  # free text becomes a note
-    assert count() == "3 moments"
+    assert count() == "3 bookmarks"
 
-    first = page.locator(".moment").first
-    first.get_by_role("button", name="Move earlier: start").click()
-    assert page.locator(".moment .stamp").first.inner_text() == "1:09 to 2:01"
+    assert page.locator(".moment .stamp").first.inner_text() == "1:14"  # bookmarks listed in time order
+    assert "Moved back to 2:10" in command("rewind 30 seconds")
+    assert "Skipped ahead to 2:55" in command("skip 45 seconds")
+    assert "Moved back to 1:55" in command("go back a minute")
+    assert "Paused" in command("pause") and "Playing" in command("go")
+    command("pause")
     page.locator(".moment").first.get_by_role("button", name="Delete").click()
-    assert count() == "2 moments"
+    assert count() == "2 bookmarks"
     page.locator("#card button").click()
-    assert count() == "3 moments"
+    assert count() == "3 bookmarks"
 
     page.click("#exportBtn")
-    assert "this is useful" in page.input_value("#exportText")
+    assert "This is useful" in page.input_value("#exportText")
 
     page.reload()
-    assert count() == "3 moments"
+    assert count() == "3 bookmarks"
     assert not errors, errors
     browser.close()
 

@@ -58,6 +58,7 @@
     <div id="library">
       <section id="recentBox" class="lib-row" hidden><h2>Recently opened</h2><div id="recent" class="strip"></div></section>
       <div id="rows"></div>
+      <section class="lib-row"><h2>Browse by category</h2><div id="cats" class="cats"></div></section>
     </div>
 
     <p class="sub more">Or try the <button type="button" class="linkish" id="sampleBtn">sample episode</button>, or load <button type="button" class="linkish" id="loadBtn">your own file</button>.</p>
@@ -81,68 +82,61 @@
   </div>
 
   <div id="episodeView" hidden>
-    <div class="row between" style="margin-bottom:12px"><button class="back" id="backBtn" type="button" style="margin:0">Back</button><button id="exportBtn" class="primary">Export notes</button></div>
+    <div class="ep-top"><button class="back" id="backBtn" type="button">Back</button><button type="button" id="exportBtn">Export notes</button></div>
     <section class="panel" id="exportBox" hidden>
       <h2>Your notes in Markdown</h2>
-      <label for="episodeLink">Episode link</label><input type="url" id="episodeLink" placeholder="https://">
-      <label id="excerptOption"><input type="checkbox" id="withExcerpts" checked> Include transcript excerpts (keep these for your own notes)</label>
+      <label id="excerptOption" class="check"><input type="checkbox" id="withExcerpts" checked> Include transcript excerpts (keep these for your own notes)</label>
       <textarea id="exportText" readonly aria-label="Markdown export"></textarea>
-      <div class="row"><button id="copyBtn" class="primary">Copy notes</button><button id="closeExport">Close</button><span id="copyMsg" role="status"></span></div>
+      <div class="row"><button type="button" id="copyBtn" class="primary">Copy notes</button><button type="button" id="closeExport">Close</button><span id="copyMsg" role="status"></span></div>
     </section>
-    <div class="grid">
-      <section class="panel">
-        <div class="ep-head"><div><span id="epArt"></span><div><h2 id="epTitle"></h2><div class="sub" id="showName"></div></div></div><span class="tag" id="epTag"></span></div>
-        <p class="sub time" id="epFacts" hidden></p>
+
+    <section class="panel playing" aria-label="Now playing">
+      <div class="playing-head">
+        <span id="epArt"></span>
+        <div class="playing-text">
+          <span class="label" id="epTag"></span>
+          <h1 id="epTitle"></h1>
+          <div class="sub" id="showName"></div>
+          <div class="sub time" id="epFacts" hidden></div>
+        </div>
+      </div>
+      <div id="spotifyBox" hidden><div id="spotifyHost"></div></div>
+      <div class="timeline"><div class="track"></div><div id="ranges"></div><input type="range" id="seek" min="0" step="1" value="0" aria-label="Playback position"></div>
+      <div id="pins" class="pins"></div>
+      <div class="times time"><span id="pos">0:00</span><span id="dur">0:00</span></div>
+      <div class="controls">
+        <button type="button" id="back" aria-label="Rewind 30 seconds">−30s</button>
+        <button type="button" id="play" class="primary">Play</button>
+        <button type="button" id="fwd" aria-label="Skip 30 seconds">+30s</button>
+        <button type="button" id="saveBtn">Bookmark</button>
+      </div>
+      <p class="status" id="posStatus" role="status"></p>
+      <div class="ep-more">
         <a id="epLink" target="_blank" rel="noopener" hidden>Listen on Apple Podcasts</a>
-        <details id="epAbout" hidden><summary>Episode details</summary><p id="epDesc"></p></details>
-        <div id="spotifyBox" hidden>
-          <div id="spotifyHost"></div>
-          <div class="status" id="posStatus" role="status"></div>
-          <label for="epLabel">Your name for this episode (optional)</label><input type="text" id="epLabel" maxlength="200" placeholder="Used as the title of your notes">
-        </div>
-        <div class="timeline"><div class="track"></div><div id="ranges"></div><input type="range" id="seek" min="0" step="1" value="0" aria-label="Playback position"></div>
-        <div class="times time"><span id="pos">0:00</span><span id="dur">0:00</span></div>
-        <div class="row" style="margin-top:8px">
-          <button id="back">Back 15s</button><button id="play" class="primary" style="min-width:84px">Play</button><button id="fwd">Forward 15s</button>
-          <button id="saveBtn">Save last 30s</button>
-        </div>
-        <div id="spotifyExtra" hidden>
-          <label for="atTime">Or type the time shown in the player</label>
-          <form class="manual" id="manualForm"><input type="text" id="atTime" placeholder="12:34" autocomplete="off"><button>Save at this time</button></form>
-          <p class="sub">Saving pauses the player so you can add your comment. Spotify episodes have no transcript here, so your notes are your own words.</p>
-        </div>
-        <p class="sub" id="txStatus" role="status"></p>
-        <div id="transcript" aria-label="Transcript"></div>
-      </section>
-      <section class="panel">
-        <div class="row between"><h2>Saved moments</h2><span class="sub" id="count"></span></div>
-        <div id="moments"></div>
-      </section>
-    </div>
+        <details id="epAbout" hidden><summary>About this episode</summary><p id="epDesc"></p></details>
+      </div>
+    </section>
+
+    <section class="panel" aria-label="Your bookmarks">
+      <div class="row between"><h2>Your bookmarks</h2><span class="sub" id="count"></span></div>
+      <p class="review" id="reviewNote" hidden></p>
+      <ol id="moments" class="marks-list"></ol>
+    </section>
+
+    <details class="panel" id="txBox"><summary>Transcript</summary><p class="sub" id="txStatus" role="status"></p><div id="transcript" aria-label="Transcript"></div></details>
   </div>
 </section>
 
 <!-- 2. Notes -->
 <section class="view" id="view-notes" hidden aria-label="Notes">
-  <header class="head"><h1>Notes</h1><p class="sub">Everything you've saved, from podcasts and your own recordings.</p></header>
+  <header class="head"><h1>Notes</h1><p class="sub">Every bookmark, in the order you made it in each episode.</p></header>
   <div class="note-tools">
-    <form class="panel" id="quickForm">
-      <h2>Quick note</h2>
-      <p class="sub" id="quickTarget"></p>
-      <label for="quickNote">Your note</label>
-      <textarea id="quickNote" rows="3" placeholder="Type, dictate, or use your VoiceOS dictation key"></textarea>
-      <div class="row" style="margin-top:8px"><button type="button" id="dictateBtn" aria-pressed="false">Dictate</button><button class="primary">Save note</button><span id="quickMsg" role="status"></span></div>
-    </form>
-    <div class="panel">
-      <h2>Find and export</h2>
-      <label for="noteSearch">Search your notes</label>
-      <input type="search" id="noteSearch" placeholder="A word from a note, show or episode">
-      <div class="row" style="margin-top:10px"><button type="button" id="exportAllBtn">Export all as Markdown</button></div>
-      <div id="allExportBox" hidden>
-        <textarea id="allExport" readonly aria-label="All notes in Markdown"></textarea>
-        <div class="row"><button type="button" class="primary" id="copyAll">Copy</button><span id="copyAllMsg" role="status"></span></div>
-      </div>
-    </div>
+    <input type="search" id="noteSearch" placeholder="Search your notes" aria-label="Search your notes">
+    <button type="button" id="exportAllBtn">Export all as Markdown</button>
+  </div>
+  <div id="allExportBox" class="panel" hidden>
+    <textarea id="allExport" readonly aria-label="All notes in Markdown"></textarea>
+    <div class="row"><button type="button" class="primary" id="copyAll">Copy</button><span id="copyAllMsg" role="status"></span></div>
   </div>
   <div id="allNotes"></div>
 </section>
@@ -198,15 +192,25 @@
 </main>
 </div>
 
-<div class="dock" aria-label="Now playing"><div class="dock-in">
+<div class="dock" aria-label="Player and voice"><div class="dock-in">
   <div class="np">
     <span id="npArt" class="np-art"></span>
-    <div class="np-text"><strong id="npTitle">Nothing playing</strong><span class="sub time" id="npTime">Pick an episode to start.</span></div>
-    <div class="np-ctrl"><button type="button" id="npBack" aria-label="Back 15 seconds">−15s</button><button type="button" id="npPlay" class="primary">Play</button></div>
+    <div class="np-text"><strong id="npTitle">Nothing playing</strong><span class="sub time" id="npTime">Say “play” and a show’s name.</span></div>
   </div>
-  <form id="cmdForm"><input type="text" id="cmd" autocomplete="off" placeholder="Type a note as you listen, or a command" aria-label="Note or command"><button class="primary">Save</button></form>
-  <div class="dock-foot"><span id="savePreview" class="preview time"></span><div id="card" role="status" aria-live="polite"></div></div>
-  <div class="chips" id="chips"></div>
+  <div class="np-ctrl">
+    <button type="button" id="npBack" aria-label="Rewind 30 seconds">−30s</button>
+    <button type="button" id="npPlay" class="primary">Play</button>
+    <button type="button" id="npFwd" aria-label="Skip 30 seconds">+30s</button>
+  </div>
+  <button type="button" id="micBtn" class="mic" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span id="micLabel">Speak</span></button>
+  <div class="dock-foot">
+    <span id="savePreview" class="preview time"></span>
+    <div id="card" role="status" aria-live="polite"></div>
+  </div>
+  <div class="dock-help">
+    <span class="sub">Try: “save that, …your thought”, “pause”, “rewind 45 seconds”, “skip”, “play Hard Fork”, “recommend something about AI”.</span>
+    <details id="typeBox"><summary>Type instead</summary><form id="cmdForm"><input type="text" id="cmd" autocomplete="off" aria-label="Type a command or note"><button class="primary">Send</button></form></details>
+  </div>
 </div></div>
 <audio id="audio" preload="metadata"></audio>
 <script src="app.js"></script>

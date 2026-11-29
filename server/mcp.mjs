@@ -4,7 +4,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod";
 
 const BRIDGE = `http://127.0.0.1:${process.env.MARKER_PORT || 4317}`;
-const server = new McpServer({ name: "mrkr", version: "0.2.0" });
+const server = new McpServer({ name: "mrkr", version: "0.3.0" });
 
 async function forward(tool, args) {
   const reply = (text, isError = false) => ({ content: [{ type: "text", text }], isError });
@@ -28,21 +28,23 @@ const register = (name, description, inputSchema) =>
   server.registerTool(name, { description, inputSchema }, (args) => forward(name, args));
 
 register("save_moment",
-  "Save the last 30 seconds of the podcast as a timestamped moment and pause the player, or clip the last part of a live recording. Use when the user presses the voice key to save that, clip that or keep this moment. Put the user's comment in note if they gave one.",
+  "Bookmark the last 30 seconds of the podcast at the current time. Use when the user says save that, bookmark this, or similar. If they also said what they think, put a one- or two-sentence summary of their words in note: first person, their meaning, no new facts. With no note, the episode pauses so they can speak one.",
   {
     seconds: z.number().int().min(5).max(300).optional().describe("Seconds to keep before the current position. Defaults to 30."),
-    note: z.string().max(2000).optional().describe("Why the moment mattered, in the user's words."),
+    note: z.string().max(2000).optional().describe("A one- or two-sentence summary of what the user said about this moment, in the first person."),
   });
-register("rewind",
-  "Move the podcast back. Use when the user asks to rewind or go back.",
-  { seconds: z.number().int().min(1).max(600).optional().describe("Seconds to go back. Defaults to 30.") });
-register("add_note",
-  "Add the user's note or next step to the latest saved moment. Saves a moment first if there is none.",
-  {
-    text: z.string().min(1).max(2000).describe("The user's own words."),
-    field: z.enum(["note", "next"]).optional().describe("'next' for a next step, otherwise 'note'."),
-  });
-register("list_moments", "List what the user has saved from the open episode, or the clips in a live recording.", {});
+register("rewind", "Go back in the episode by exactly the number of seconds the user said, such as 30 or 45. Defaults to 30.",
+  { seconds: z.number().int().min(1).max(3600).optional().describe("Seconds to go back, exactly as the user said.") });
+register("skip_forward", "Skip ahead in the episode by exactly the number of seconds the user said. Defaults to 30.",
+  { seconds: z.number().int().min(1).max(3600).optional().describe("Seconds to skip ahead, exactly as the user said.") });
+register("add_note", "Add to the note on the latest bookmark. Use when the user adds a thought about the moment they just saved. Summarize their words in one or two sentences, first person.",
+  { text: z.string().min(1).max(2000).describe("A short first-person summary of what the user added.") });
+register("list_moments", "List the user's bookmarks in the open episode, in order, with their notes. Use to review notes or answer what they saved.", {});
+register("play_podcast", "Play a podcast or episode by name. Looks first at the shows and episodes on the MRKR screen, then searches Spotify and Apple Podcasts, and starts the newest episode of a show. Use for 'play X'.",
+  { query: z.string().min(1).max(200).describe("The show or episode name the user said.") });
+register("find_podcasts", "Search or browse podcasts and show them on the MRKR screen. Use when the user wants a category, a topic, or recommendations. With no query, suggests shows like the ones they listen to. Read the results and recommend two or three with a short reason.",
+  { query: z.string().max(200).optional().describe("A topic, category or show name. Leave out for recommendations.") });
+register("list_episodes", "List the episodes of the show open in MRKR, newest first, so you can suggest one or play it with play_podcast.", {});
 register("pause_episode", "Pause the podcast that is playing in MRKR.", {});
 register("resume_episode", "Resume the podcast in MRKR after a pause.", {});
 register("start_recording",
