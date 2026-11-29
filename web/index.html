@@ -17,7 +17,7 @@
     <a href="#notes" data-view="notes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 3h10l4 4v14H5z"/><path d="M9 11h6M9 15h6"/></svg><span>Notes</span></a>
     <a href="#record" data-view="record"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Record</span><span class="rec-dot" id="recDot" hidden title="Recording"></span></a>
   </nav>
-  <div class="side-foot"><div id="spotifyStatus"></div><p class="sub" id="bridge">Voice bridge off. Type commands to try MRKR.</p></div>
+  <div class="side-foot"><div id="spotifyStatus"></div><p class="sub" id="bridge">VoiceOS not connected.</p></div>
 </aside>
 
 <main class="content">
@@ -208,6 +208,7 @@
     <div id="card" role="status" aria-live="polite"></div>
   </div>
   <div class="dock-help">
+    <span id="vosStatus" class="vos" title="Install MRKR in VoiceOS (Settings, Agent Mode, Integrations, Install from folder), then press your VoiceOS key.">VoiceOS not connected</span>
     <span class="sub">Try: “save that, …your thought”, “pause”, “rewind 45 seconds”, “skip”, “play Hard Fork”, “recommend something about AI”.</span>
     <details id="typeBox"><summary>Type instead</summary><form id="cmdForm"><input type="text" id="cmd" autocomplete="off" aria-label="Type a command or note"><button class="primary">Send</button></form></details>
   </div>

@@ -2,22 +2,57 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
 
 const BRIDGE = `http://127.0.0.1:${process.env.MARKER_PORT || 4317}`;
+const PAGE = process.env.MARKER_PAGE || `${BRIDGE}/`;
+const BRIDGE_FILE = fileURLToPath(new URL("./bridge.mjs", import.meta.url));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Is the bridge running, and is a MRKR tab connected to it?
+async function status() {
+  try {
+    const r = await fetch(`${BRIDGE}/api/v1/tools`, { signal: AbortSignal.timeout(1500) });
+    return r.ok ? await r.json() : null;
+  } catch { return null; }
+}
+// VoiceOS starts this server, so it starts the bridge too: no separate "npm start".
+async function ensureBridge() {
+  if (await status()) return true;
+  spawn(process.execPath, [BRIDGE_FILE], { detached: true, stdio: "ignore", env: process.env }).unref();
+  for (let i = 0; i < 24; i++) { await sleep(250); if (await status()) return true; }
+  return false;
+}
+// Opens MRKR in the default browser when a voice command arrives and no tab is open.
+let openedAt = 0;
+function openPage() {
+  if (process.env.MARKER_NO_OPEN || Date.now() - openedAt < 30000) return false;
+  openedAt = Date.now();
+  const [cmd, args] = process.platform === "darwin" ? ["open", [PAGE]] : process.platform === "win32" ? ["cmd", ["/c", "start", "", PAGE]] : ["xdg-open", [PAGE]];
+  spawn(cmd, args, { detached: true, stdio: "ignore" }).on("error", () => {}).unref();
+  return true;
+}
+async function waitForTab(ms) {
+  for (let t = 0; t < ms; t += 400) { if ((await status())?.playerOpen) return true; await sleep(400); }
+  return false;
+}
 const server = new McpServer({ name: "mrkr", version: "0.3.0" });
 
 async function forward(tool, args) {
   const reply = (text, isError = false) => ({ content: [{ type: "text", text }], isError });
+  const post = () => fetch(`${BRIDGE}/api/command`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ tool, args }),
+    signal: AbortSignal.timeout(20000),
+  });
+  if (!(await ensureBridge())) return reply("MRKR's local server didn't start. Run npm start in the MRKR folder.", true);
   let res;
-  try {
-    res = await fetch(`${BRIDGE}/api/command`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ tool, args }),
-      signal: AbortSignal.timeout(20000),
-    });
-  } catch {
-    return reply("Can't reach Marker. Start it with: npm start", true);
+  try { res = await post(); } catch { return reply("Can't reach MRKR's local server. Run npm start in the MRKR folder.", true); }
+  if (res.status === 409 && openPage()) {   // no MRKR tab: open one, then try once more
+    if (await waitForTab(10000)) { try { res = await post(); } catch {} }
+    else return reply("I opened MRKR in your browser. Say that again once it has loaded.", true);
   }
   const body = await res.json();
   if (!res.ok) return reply(body.error, true);
@@ -62,4 +97,5 @@ register("save_episode_draft",
     show_notes: z.string().min(1).max(20000).describe("Show notes with timestamps from the clips, one per line, as 'm:ss Topic'."),
   });
 
+ensureBridge();
 await server.connect(new StdioServerTransport());

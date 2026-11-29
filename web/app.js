@@ -862,10 +862,12 @@ $("micBtn").onclick = () => {
 
 /* Publisher transcripts: the podcast:transcript tag in the show's own feed. */
 let bridgeOn = false;
+const BRIDGE_URL = location.protocol==="http:" && ["127.0.0.1","localhost"].includes(location.hostname) ? ""
+  : location.protocol==="https:" ? "http://127.0.0.1:4317" : null;
 async function fetchText(url){
   try{ const r = await fetch(url); if(r.ok) return await r.text(); }catch(e){}
   if(bridgeOn){
-    const r = await fetch("/api/fetch",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url})});
+    const r = await fetch(BRIDGE_URL + "/api/fetch",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url})});
     if(r.ok) return (await r.json()).text;
   }
   throw new Error("blocked");
@@ -1149,11 +1151,21 @@ DB.all().then(list => {
 }).catch(()=>{ renderRecordings(); });
 renderRecordings();
 
-/* Voice bridge: only when the page is served by server/bridge.mjs on this computer. */
-if(location.protocol==="http:" && ["127.0.0.1","localhost"].includes(location.hostname)){
-  const events = new EventSource("/events");
-  events.onopen = () => { bridgeOn = true; $("bridge").textContent = "Voice bridge ready."; };
-  events.onerror = () => { bridgeOn = false; $("bridge").textContent = "Voice bridge off. Type commands to try MRKR."; };
+/* VoiceOS connection: MRKR's local server passes VoiceOS commands to this tab.
+   Works when the page is served by that server, or from the public site (https) on the same computer. */
+function setVoiceStatus(on){
+  bridgeOn = on;
+  $("bridge").textContent = on ? "VoiceOS connected." : "VoiceOS not connected.";
+  $("vosStatus").classList.toggle("on", on);
+  $("vosStatus").textContent = on ? "VoiceOS connected" : "VoiceOS not connected";
+  $("vosStatus").title = on ? "Press your VoiceOS key and speak." : "Install MRKR in VoiceOS (Settings, Agent Mode, Integrations, Install from folder), then press your VoiceOS key.";
+}
+function connectVoice(){
+  if(!BRIDGE_URL && BRIDGE_URL!=="") return;
+  let events;
+  try{ events = new EventSource(BRIDGE_URL + "/events"); }catch(e){ return; }
+  events.onopen = () => setVoiceStatus(true);
+  events.onerror = () => { setVoiceStatus(false); if(BRIDGE_URL){ events.close(); setTimeout(connectVoice, 10000); } };   /* the site retries quietly */
   events.onmessage = async e => {
     const {id, tool, args} = JSON.parse(e.data);
     let result;
@@ -1161,6 +1173,7 @@ if(location.protocol==="http:" && ["127.0.0.1","localhost"].includes(location.ho
     catch(err){ result = {message:"MRKR couldn't run that command."}; }
     if(!result?.message) result = {message:"Done."};
     say(result.message, result.items);
-    fetch("/api/result",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id,result:{message:result.message, items:result.items}})});
+    fetch(BRIDGE_URL + "/api/result",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id,result:{message:result.message, items:result.items}})});
   };
 }
+connectVoice();

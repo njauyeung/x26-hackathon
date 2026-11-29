@@ -39,13 +39,9 @@ npm start
 
 Open http://127.0.0.1:4317. Running it yourself adds two things the public page can't do: the VoiceOS connection, and transcripts from feeds that block websites.
 
-## Connect VoiceOS (untested in VoiceOS)
+## Connect VoiceOS
 
-1. Keep `npm start` running and a MRKR tab open.
-2. In VoiceOS, go to Settings > Agent Mode > Integrations > Install from folder, and pick this repository's folder.
-3. VoiceOS runs `server/mcp.mjs` using `voiceos.integration.json`.
-
-VoiceOS dictation types into any MRKR text box as it would anywhere else.
+Install MRKR once as a VoiceOS integration: **Settings > Agent Mode > Integrations > Install from folder**, after `npm install` in this folder. Then press your VoiceOS key and talk. VoiceOS starts MRKR's local server and opens MRKR if no tab is open. Full steps and fixes: `docs/voiceos-setup.md`.
 
 ## Not built or not tested yet
 
