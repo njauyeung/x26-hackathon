@@ -5,20 +5,22 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MRKR</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231B1F4A'/%3E%3Crect x='12' y='38' width='40' height='10' rx='2' fill='%23ffe45c'/%3E%3Ctext x='32' y='44' text-anchor='middle' font-family='Arial' font-weight='800' font-size='34' fill='%23fff'%3EM%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Source+Sans+3:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<div class="app">
-<aside class="side">
+<header class="topbar">
   <span class="wordmark" aria-label="MRKR">MRKR</span>
-  <nav aria-label="Sections">
-    <a href="#podcasts" data-view="podcasts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>Podcasts</span></a>
-    <a href="#notes" data-view="notes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 3h10l4 4v14H5z"/><path d="M9 11h6M9 15h6"/></svg><span>Notes</span></a>
-    <a href="#record" data-view="record"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Record</span><span class="rec-dot" id="recDot" hidden title="Recording"></span></a>
+  <nav class="tabs" aria-label="Sections">
+    <a href="#podcasts" data-view="podcasts"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg><span>Podcasts</span></a>
+    <a href="#notes" data-view="notes"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M9.5 11h6M9.5 15h6"/></svg><span>Notes</span></a>
+    <a href="#record" data-view="record"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg><span>Record</span><span class="rec-dot" id="recDot" hidden title="Recording"></span></a>
   </nav>
-  <div class="side-foot"><div id="spotifyStatus"></div><p class="sub" id="bridge">VoiceOS not connected.</p></div>
-</aside>
+  <div class="top-right">
+    <span id="vosStatus" class="vos" title="Install MRKR in VoiceOS, then press your VoiceOS key.">VoiceOS</span>
+    <div id="spotifyStatus"></div>
+  </div>
+</header>
 
 <main class="content">
 <!-- 1. Podcasts -->
@@ -72,7 +74,7 @@
   </div>
 
   <div id="showView" hidden>
-    <button class="back" id="showBackBtn" type="button">Back to podcasts</button>
+    <button class="icon-btn back-btn" id="showBackBtn" type="button" aria-label="Back to podcasts"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
     <header class="show-head">
       <div id="showArt"></div>
       <div><h1 id="showTitle"></h1><p class="sub" id="showBy"></p><a id="showLink" target="_blank" rel="noopener">Listen on Apple Podcasts</a></div>
@@ -82,48 +84,55 @@
   </div>
 
   <div id="episodeView" hidden>
-    <div class="ep-top"><button class="back" id="backBtn" type="button">Back</button><button type="button" id="exportBtn">Export notes</button></div>
-    <section class="panel" id="exportBox" hidden>
-      <h2>Your notes in Markdown</h2>
-      <label id="excerptOption" class="check"><input type="checkbox" id="withExcerpts" checked> Include transcript excerpts (keep these for your own notes)</label>
-      <textarea id="exportText" readonly aria-label="Markdown export"></textarea>
-      <div class="row"><button type="button" id="copyBtn" class="primary">Copy notes</button><button type="button" id="closeExport">Close</button><span id="copyMsg" role="status"></span></div>
-    </section>
-
-    <section class="panel playing" aria-label="Now playing">
-      <div class="playing-head">
+    <header class="hero">
+      <button type="button" class="icon-btn back-btn" id="backBtn" aria-label="Back"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <div class="hero-body">
         <span id="epArt"></span>
-        <div class="playing-text">
+        <div class="hero-text">
           <span class="label" id="epTag"></span>
           <h1 id="epTitle"></h1>
-          <div class="sub" id="showName"></div>
-          <div class="sub time" id="epFacts" hidden></div>
+          <div class="meta"><span id="showName" class="show-name"></span><span id="epFacts" class="facts"></span></div>
         </div>
       </div>
-      <div id="spotifyBox" hidden><div id="spotifyHost"></div></div>
-      <div class="timeline"><div class="track"></div><div id="ranges"></div><input type="range" id="seek" min="0" step="1" value="0" aria-label="Playback position"></div>
-      <div id="pins" class="pins"></div>
-      <div class="times time"><span id="pos">0:00</span><span id="dur">0:00</span></div>
-      <div class="controls">
-        <button type="button" id="back" aria-label="Rewind 30 seconds">−30s</button>
-        <button type="button" id="play" class="primary">Play</button>
-        <button type="button" id="fwd" aria-label="Skip 30 seconds">+30s</button>
-        <button type="button" id="saveBtn">Bookmark</button>
-      </div>
-      <p class="status" id="posStatus" role="status"></p>
-      <div class="ep-more">
-        <a id="epLink" target="_blank" rel="noopener" hidden>Listen on Apple Podcasts</a>
-        <details id="epAbout" hidden><summary>About this episode</summary><p id="epDesc"></p></details>
-      </div>
-    </section>
+    </header>
 
-    <section class="panel" aria-label="Your bookmarks">
-      <div class="row between"><h2>Your bookmarks</h2><span class="sub" id="count"></span></div>
+    <div class="actions">
+      <button type="button" id="play" class="play-btn lg" aria-label="Play"><svg class="ic i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg><svg class="ic i-pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="13.5" y="5" width="4" height="14" rx="1" fill="currentColor"/></svg></button>
+      <button type="button" id="back" class="icon-btn" aria-label="Rewind 30 seconds"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 8.5A8.5 8.5 0 1 1 3.5 12"/><path d="M4.5 3.5v5h5"/><text x="12.3" y="15.4" text-anchor="middle" font-size="7.2" font-weight="700" fill="currentColor" stroke="none" font-family="Plus Jakarta Sans, sans-serif">30</text></svg></button>
+      <button type="button" id="fwd" class="icon-btn" aria-label="Skip 30 seconds"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.5 8.5A8.5 8.5 0 1 0 20.5 12"/><path d="M19.5 3.5v5h-5"/><text x="11.7" y="15.4" text-anchor="middle" font-size="7.2" font-weight="700" fill="currentColor" stroke="none" font-family="Plus Jakarta Sans, sans-serif">30</text></svg></button>
+      <button type="button" id="saveBtn" class="icon-btn" aria-label="Bookmark the last 30 seconds" title="Bookmark the last 30 seconds"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M7 3.5h10v17l-5-4-5 4z"/></svg></button>
+      <a id="epLink" class="icon-btn" target="_blank" rel="noopener" hidden><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></a>
+    </div>
+
+    <div id="spotifyBox" hidden><div id="spotifyHost"></div></div>
+    <div class="progress">
+      <span id="pos" class="time">0:00</span>
+      <div class="track-col">
+        <div class="timeline"><div class="track"></div><div id="ranges"></div><input type="range" id="seek" class="scrub" min="0" step="1" value="0" aria-label="Playback position"></div>
+        <div id="pins" class="pins"></div>
+      </div>
+      <span id="dur" class="time">0:00</span>
+    </div>
+    <p class="status" id="posStatus" role="status"></p>
+
+    <section class="block" aria-label="Bookmarks">
+      <div class="block-head">
+        <h2>Bookmarks</h2><span class="sub" id="count"></span>
+        <button type="button" id="exportBtn" class="pill" aria-label="Export notes"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M7.5 7.5 12 3l4.5 4.5"/><path d="M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6"/></svg><span>Export</span></button>
+      </div>
+      <div id="exportBox" class="export" hidden>
+        <label id="excerptOption" class="check"><input type="checkbox" id="withExcerpts" checked> Include what was said</label>
+        <textarea id="exportText" readonly aria-label="Notes in Markdown"></textarea>
+        <div class="row"><button type="button" id="copyBtn" class="pill primary">Copy</button><button type="button" id="closeExport" class="pill">Close</button><span id="copyMsg" class="sub" role="status"></span></div>
+      </div>
       <p class="review" id="reviewNote" hidden></p>
       <ol id="moments" class="marks-list"></ol>
     </section>
 
-    <details class="panel" id="txBox"><summary>Transcript</summary><p class="sub" id="txStatus" role="status"></p><div id="transcript" aria-label="Transcript"></div></details>
+    <section class="block" id="moreBox" hidden><h2 id="moreTitle">More episodes</h2><ol id="moreEps" class="track-list"></ol></section>
+
+    <details class="block" id="epAbout" hidden><summary>About this episode</summary><p id="epDesc"></p></details>
+    <details class="block" id="txBox"><summary>Transcript</summary><p class="sub" id="txStatus" role="status"></p><div id="transcript" aria-label="Transcript"></div></details>
   </div>
 </section>
 
@@ -166,7 +175,7 @@
   </div>
 
   <div id="recDetail" hidden>
-    <button class="back" id="recBackBtn" type="button">Back to recordings</button>
+    <button class="icon-btn back-btn" id="recBackBtn" type="button" aria-label="Back to recordings"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
     <div class="rec-grid">
       <section class="panel">
         <label for="recName">Recording name</label><input type="text" id="recName" maxlength="200">
@@ -190,29 +199,25 @@
   </div>
 </section>
 </main>
-</div>
 
-<div class="dock" aria-label="Player and voice"><div class="dock-in">
+<div class="dock" aria-label="Player">
   <div class="np">
     <span id="npArt" class="np-art"></span>
-    <div class="np-text"><strong id="npTitle">Nothing playing</strong><span class="sub time" id="npTime">Say “play” and a show’s name.</span></div>
+    <div class="np-text"><strong id="npTitle">Nothing playing</strong><span id="npTime" class="np-sub">Press the mic and say “play” and a show</span></div>
   </div>
-  <div class="np-ctrl">
-    <button type="button" id="npBack" aria-label="Rewind 30 seconds">−30s</button>
-    <button type="button" id="npPlay" class="primary">Play</button>
-    <button type="button" id="npFwd" aria-label="Skip 30 seconds">+30s</button>
+  <div class="np-center">
+    <div class="np-ctrl">
+      <button type="button" id="npBack" class="icon-btn" aria-label="Rewind 30 seconds"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 8.5A8.5 8.5 0 1 1 3.5 12"/><path d="M4.5 3.5v5h5"/><text x="12.3" y="15.4" text-anchor="middle" font-size="7.2" font-weight="700" fill="currentColor" stroke="none" font-family="Plus Jakarta Sans, sans-serif">30</text></svg></button>
+      <button type="button" id="npPlay" class="play-btn" aria-label="Play"><svg class="ic i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg><svg class="ic i-pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="13.5" y="5" width="4" height="14" rx="1" fill="currentColor"/></svg></button>
+      <button type="button" id="npFwd" class="icon-btn" aria-label="Skip 30 seconds"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.5 8.5A8.5 8.5 0 1 0 20.5 12"/><path d="M19.5 3.5v5h-5"/><text x="11.7" y="15.4" text-anchor="middle" font-size="7.2" font-weight="700" fill="currentColor" stroke="none" font-family="Plus Jakarta Sans, sans-serif">30</text></svg></button>
+    </div>
+    <input type="range" id="npSeek" class="scrub" min="0" max="0" step="1" value="0" aria-label="Playback position">
   </div>
-  <button type="button" id="micBtn" class="mic" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span id="micLabel">Speak</span></button>
-  <div class="dock-foot">
-    <span id="savePreview" class="preview time"></span>
-    <div id="card" role="status" aria-live="polite"></div>
+  <div class="np-right">
+    <button type="button" id="micBtn" class="mic-btn" aria-pressed="false" aria-label="Speak a note or command" title="Speak: “save that, …”, “pause”, “rewind 45 seconds”, “play Hard Fork”"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></button>
   </div>
-  <div class="dock-help">
-    <span id="vosStatus" class="vos" title="Install MRKR in VoiceOS (Settings, Agent Mode, Integrations, Install from folder), then press your VoiceOS key.">VoiceOS not connected</span>
-    <span class="sub">Try: “save that, …your thought”, “pause”, “rewind 45 seconds”, “skip”, “play Hard Fork”, “recommend something about AI”.</span>
-    <details id="typeBox"><summary>Type instead</summary><form id="cmdForm"><input type="text" id="cmd" autocomplete="off" aria-label="Type a command or note"><button class="primary">Send</button></form></details>
-  </div>
-</div></div>
+  <div id="card" class="toast" role="status" aria-live="polite"></div>
+</div>
 <audio id="audio" preload="metadata"></audio>
 <script src="app.js"></script>
 </body>
