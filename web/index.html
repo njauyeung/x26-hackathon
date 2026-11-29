@@ -17,41 +17,57 @@
     <a href="#notes" data-view="notes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 3h10l4 4v14H5z"/><path d="M9 11h6M9 15h6"/></svg><span>Notes</span></a>
     <a href="#record" data-view="record"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Record</span><span class="rec-dot" id="recDot" hidden title="Recording"></span></a>
   </nav>
-  <p class="side-foot sub" id="bridge">Voice bridge off. Type commands to try MRKR.</p>
+  <div class="side-foot"><div id="spotifyStatus"></div><p class="sub" id="bridge">Voice bridge off. Type commands to try MRKR.</p></div>
 </aside>
 
 <main class="content">
 <!-- 1. Podcasts -->
 <section class="view" id="view-podcasts" aria-label="Podcasts">
   <div id="browse">
-    <header class="head"><h1>Podcasts</h1><p class="sub">Find a show, pick an episode, and save the parts worth keeping.</p></header>
-    <form id="searchForm" class="bar" role="search">
-      <input type="search" id="searchInput" placeholder="Search Apple Podcasts for a show" aria-label="Search for a podcast">
+    <form id="searchForm" class="bar search-top" role="search">
+      <input type="search" id="searchInput" placeholder="Search podcasts, or paste a Spotify episode link" aria-label="Search podcasts">
       <button class="primary">Search</button>
     </form>
     <p id="searchStatus" class="sub" role="status"></p>
-    <div id="shows" class="cards"></div>
 
-    <section class="panel linkbar">
-      <h2>Have a link?</h2>
-      <form id="linkForm" novalidate>
-        <input type="url" id="spotifyLink" aria-label="Spotify episode link" placeholder="Paste a Spotify episode link">
-        <button class="primary">Open episode</button>
-        <button type="button" id="loadBtn">Use your own file</button>
-        <button type="button" id="sampleBtn">Sample episode</button>
-      </form>
-      <div id="linkError" role="alert"></div>
+    <section class="panel now" id="nowPlaying" hidden></section>
+
+    <section class="panel connect" id="spotifyConnect" hidden>
+      <div><strong>Connect Spotify</strong><p class="sub">Search Spotify's catalog, see your saved shows, and follow what's playing in your Spotify app.</p></div>
+      <button type="button" class="primary" id="spConnectBtn">Connect Spotify</button>
     </section>
 
+    <section class="panel" id="spotifySetup" hidden>
+      <h2>Set up the Spotify connection</h2>
+      <p class="sub">Spotify needs a free developer app before MRKR can sign you in. This takes about two minutes.</p>
+      <ol class="steps">
+        <li>Open <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">developer.spotify.com/dashboard</a> and choose <b>Create app</b>.</li>
+        <li>Under <b>Redirect URIs</b>, add exactly: <code id="spRedirect"></code> (and <code>http://127.0.0.1:4317/</code> if you run MRKR on your computer).</li>
+        <li>Tick <b>Web API</b>, save, then copy the app's <b>Client ID</b> below. The Client ID isn't a secret.</li>
+      </ol>
+      <form id="spSetupForm" class="bar"><input type="text" id="spClientId" placeholder="Client ID" autocomplete="off" aria-label="Spotify Client ID"><button class="primary">Save and connect</button><button type="button" id="spSetupClose">Cancel</button></form>
+      <p class="hint">While the app is in development mode, only Spotify accounts you add under <b>User Management</b> can sign in.</p>
+    </section>
+
+    <div id="results" hidden>
+      <div class="row between"><h2 id="resultsTitle">Results</h2><button type="button" id="clearSearch">Back to library</button></div>
+      <section id="spResultsBox" hidden><h3 class="group">On Spotify</h3><div id="spShows" class="cards"></div></section>
+      <section id="apResultsBox"><h3 class="group">On Apple Podcasts</h3><div id="shows" class="cards"></div></section>
+    </div>
+
+    <div id="library">
+      <section id="recentBox" class="lib-row" hidden><h2>Recently opened</h2><div id="recent" class="strip"></div></section>
+      <div id="rows"></div>
+    </div>
+
+    <p class="sub more">Or try the <button type="button" class="linkish" id="sampleBtn">sample episode</button>, or load <button type="button" class="linkish" id="loadBtn">your own file</button>.</p>
     <section class="panel" id="loader" hidden style="margin-bottom:16px">
       <h2>Load an episode you're allowed to use</h2>
-      <p class="sub">Your files stay in this browser. MRKR doesn' transcribe episodes yet, so add a .vtt or .srt transcript to see excerpts.</p>
+      <p class="sub">Your files stay in this browser. MRKR doesn't transcribe episodes yet, so add a .vtt or .srt transcript to see excerpts.</p>
       <label for="audioFile">Audio file</label><input type="file" id="audioFile" accept="audio/*">
       <label for="transcriptFile">Transcript (optional)</label><input type="file" id="transcriptFile" accept=".vtt,.srt">
       <div class="row" style="margin-top:12px"><button id="openEpisode" class="primary">Open episode</button><span id="loadError" role="alert"></span></div>
     </section>
-
-    <section id="recentBox" hidden><h2 style="margin-bottom:10px">Recently opened</h2><div id="recent" class="strip"></div></section>
   </div>
 
   <div id="showView" hidden>
@@ -182,11 +198,15 @@
 </main>
 </div>
 
-<div class="dock"><div class="dock-in">
-  <div id="card" role="status" aria-live="polite">Try a command. This box stands in for the VoiceOS card.</div>
+<div class="dock" aria-label="Now playing"><div class="dock-in">
+  <div class="np">
+    <span id="npArt" class="np-art"></span>
+    <div class="np-text"><strong id="npTitle">Nothing playing</strong><span class="sub time" id="npTime">Pick an episode to start.</span></div>
+    <div class="np-ctrl"><button type="button" id="npBack" aria-label="Back 15 seconds">−15s</button><button type="button" id="npPlay" class="primary">Play</button></div>
+  </div>
+  <form id="cmdForm"><input type="text" id="cmd" autocomplete="off" placeholder="Type a note as you listen, or a command" aria-label="Note or command"><button class="primary">Save</button></form>
+  <div class="dock-foot"><span id="savePreview" class="preview time"></span><div id="card" role="status" aria-live="polite"></div></div>
   <div class="chips" id="chips"></div>
-  <form id="cmdForm"><input type="text" id="cmd" autocomplete="off" placeholder="Type what you would say" aria-label="Simulated voice command"><button class="primary">Send</button></form>
-  <div class="hint">MRKR saves from the moment you start typing, as it would when you press the VoiceOS key. Saving pauses the episode so you can add your comment.</div>
 </div></div>
 <audio id="audio" preload="metadata"></audio>
 <script src="app.js"></script>

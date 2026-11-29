@@ -9,6 +9,12 @@ Search and episode lists use Apple's Search API (`itunes.apple.com/search` and `
 - Apple's terms say artwork and previews are for promoting the content, next to a link to Apple's store. MRKR shows **Listen on Apple Podcasts** on each show and episode. Check the terms before any launch.
 - About 20 requests a minute are allowed.
 
+## Library rows
+
+- **Top podcasts** comes from Apple's chart feed (`rss.applemarketingtools.com`), for the country in your browser's language setting (Canada by default). If the feed blocks the page, the row is hidden, or loaded through the local server when MRKR runs on your computer.
+- Category rows are Apple searches for Business, Technology, News, Comedy, True crime and Health, cached for an hour.
+- **Your shows on Spotify** appears once Spotify is connected.
+
 ## Transcripts and episode details
 
 - Details (date, length, genre, description) come from Apple's lookup.

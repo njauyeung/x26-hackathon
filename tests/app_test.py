@@ -137,6 +137,8 @@ with sync_playwright() as p:
     page.click("#backBtn")
     assert page.is_visible("#showView")
     page.click("#showBackBtn")
+    assert page.is_visible("#shows .card")  # search results stay until you go back to the library
+    page.click("#clearSearch")
     assert page.is_visible("#recent .card") and "Ep One" in page.inner_text("#recent")
 
     # 2. Notes: grouped list, quick note, search, export.

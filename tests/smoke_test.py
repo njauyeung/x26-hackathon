@@ -28,21 +28,22 @@ with sync_playwright() as p:
     assert "Next step added" in command("next step: try it")
     assert "Moved back to 2:40" in command("go back 30 seconds")
     assert "2 saved" in command("what have I saved?")
-    assert "didn't catch" in command("gibberish")
+    assert "Saved 2:10 to 2:40" in command("a typed note")  # free text becomes a note
+    assert count() == "3 moments"
 
     first = page.locator(".moment").first
     first.get_by_role("button", name="Move earlier: start").click()
     assert page.locator(".moment .stamp").first.inner_text() == "1:09 to 2:01"
     page.locator(".moment").first.get_by_role("button", name="Delete").click()
-    assert count() == "1 moment"
-    page.locator("#card button").click()
     assert count() == "2 moments"
+    page.locator("#card button").click()
+    assert count() == "3 moments"
 
     page.click("#exportBtn")
     assert "this is useful" in page.input_value("#exportText")
 
     page.reload()
-    assert count() == "2 moments"
+    assert count() == "3 moments"
     assert not errors, errors
     browser.close()
 

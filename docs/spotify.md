@@ -1,6 +1,20 @@
-# Spotify episodes
+# Spotify
 
-You paste an episode link. The page shows Spotify's own embedded player beside your notes.
+MRKR works with Spotify in two ways:
+
+- **Embedded player.** Open a Spotify episode from search, your shows, or a pasted link (paste it in the search bar). Spotify's own player shows beside your notes.
+- **Follow your Spotify app.** With Spotify connected, the library shows what's playing on your Spotify. **Take notes on this** opens it in MRKR, which reads your position every few seconds and can pause, play and skip back in your Spotify app. Pausing and skipping need Spotify Premium.
+
+## Connect Spotify (one-time setup)
+
+1. Go to https://developer.spotify.com/dashboard and choose **Create app**.
+2. Under Redirect URIs, add `https://njauyeung.github.io/x26-hackathon/` and, for running locally, `http://127.0.0.1:4317/`.
+3. Tick **Web API** and save. Copy the **Client ID** (it isn't a secret).
+4. In MRKR, press **Connect Spotify** and paste the Client ID. To skip that step for everyone, set `SPOTIFY_CLIENT_ID` at the top of the Spotify section in `web/app.js`.
+
+Sign-in uses PKCE, so there's no client secret anywhere. Tokens stay in your browser. In development mode, only Spotify accounts listed under **User Management** in the dashboard can sign in, and Spotify may require the app owner to have Premium.
+
+Web API calls used: `/search` (shows), `/shows/{id}`, `/shows/{id}/episodes`, `/episodes/{id}`, `/me/shows`, `/me/player`, and `PUT /me/player/pause`, `/play`, `/seek`.
 
 This hasn't been tried with Spotify's real player. The automated test uses a stand-in.
 
@@ -19,9 +33,10 @@ This is product planning, not legal advice. Checked on 2026-11-28.
 
 | Choice | Related rule |
 |---|---|
-| **Goes against it.** Voice saves pause the player, and voice can play, pause and go back. Nathan chose this for the hackathon demo on 2026-11-28. | Developer Policy III.3 bars voice-enabled apps that let people control Spotify by voice |
+| **Goes against it.** Voice saves pause the player, and voice can play, pause and go back, in the embed and in your Spotify app through the Web API. Nathan chose this for the hackathon demo on 2026-11-28. | Developer Policy III.3 bars voice-enabled apps that let people control Spotify by voice |
 | No transcripts, clips or summaries | Policy III.13 and III.14 bar analyzing Spotify content and training AI models on it |
 | The player isn't altered and nothing from it is cached | Widget Terms IV.3.a and IV.2.c |
+| Spotify search results sit next to Apple Podcasts results on one page, and titles and cover art are kept in your browser's MRKR history. This may count as combining services or storing metadata. | Policy III.5 and Widget Terms IV.1.g |
 | A Spotify episode is never mixed with other audio | Policy III.5 and Widget Terms IV.2.f restrict combining with other services |
 
 - Developer Policy: https://developer.spotify.com/policy

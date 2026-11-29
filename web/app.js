@@ -28,7 +28,7 @@ const EXAMPLES = [{id:1,start:74,end:121,note:"Try a stuck list with our next ne
 const KIND = {sample:"Sample", file:"Your file", spotify:"Spotify", apple:"Apple Podcasts", recording:"Your recording"};
 
 let ep = SAMPLE, moments = [], pos = 190, playing = false, hasAudio = false, clipEnd = null, heardAt = null, lastTouched = null, nextId = 2, timer = null, undo = null;
-let known = false, controller = null, openToken = 0, spotifyApi = null, epOpened = false;
+let known = false, controller = null, openToken = 0, spotifyApi = null, epOpened = false, embedPaused = true, follow = null;
 let view = "podcasts", podSub = "browse", backTo = "browse", currentShow = null, showToken = 0;
 let rec = {active:false}, recordings = [], openRecId = null, recTimer = null, recUrl = null, recClipEnd = null;
 const audio = $("audio");
@@ -51,7 +51,7 @@ const UNSEEN = "MRKR can't see where you are in this episode. Press play in the 
 const NO_EPISODE = "Open an episode first, or start a recording.";
 const linesIn = (a,b) => ep.lines.filter(l => l.end > a && l.start < b);
 const excerpt = m => linesIn(m.start,m.end).map(l=>l.text).join(" ");
-const epName = () => ep.spotify ? ep.label || "Your Spotify episode" : ep.title;
+const epName = () => ep.spotify ? ep.label || ep.title || "Your Spotify episode" : ep.title;
 
 function artEl(url, name, cls){
   const u = safeUrl(url);
@@ -85,7 +85,7 @@ const saveSoon = (()=>{ let t; return r=>{ clearTimeout(t); t=setTimeout(()=>sav
 /* Player. The sample has no audio, so a clock stands in for it. */
 function setPos(s){ if(ep.spotify) return; pos = clamp(s,0,limit()); if(hasAudio) audio.currentTime = pos; tickUI(); }
 function setPlaying(on){
-  playing = on; $("play").textContent = on ? "Pause" : "Play";
+  playing = on; $("play").textContent = on ? "Pause" : "Play"; renderDock();
   clearInterval(timer);
   if(ep.spotify){ playing = false; return; }
   if(hasAudio){ if(on) audio.play().catch(()=>{ setPlaying(false); say("The browser blocked playback. Press Play again."); }); else audio.pause(); }
@@ -112,10 +112,21 @@ function tickUI(){
     if(rows[i]){ const box=$("transcript"); box.scrollTop = rows[i].offsetTop - box.clientHeight/2; }
   }
   if(view==="notes") renderQuickTarget();
+  renderDock();
 }
 
-function pauseEpisode(){ if(ep.spotify){ try{ controller?.pause(); }catch(e){} } else setPlaying(false); }
-function resumeEpisode(){ if(ep.spotify){ if(!controller) return false; controller.resume(); return true; } setPlaying(true); return true; }
+const isPlayingNow = () => ep.spotify ? (follow ? follow.playing && known : !!controller && known && !embedPaused) : playing;
+function pauseEpisode(){
+  if(follow) followControl("pause");
+  else if(ep.spotify){ try{ controller?.pause(); embedPaused=true; }catch(e){} }
+  else setPlaying(false);
+  renderDock();
+}
+function resumeEpisode(){
+  if(follow){ followControl("play"); return true; }
+  if(ep.spotify){ if(!controller) return false; controller.resume(); return true; }
+  setPlaying(true); return true;
+}
 
 /* Voice tools. The MCP server and the local API call these through the bridge. */
 const Marker = {
@@ -136,8 +147,10 @@ const Marker = {
     if(!epOpened) return {message:NO_EPISODE};
     seconds=num(seconds,30,1,600);
     if(ep.spotify){
-      if(!controller || current()===null) return {message:UNSEEN};
-      pos=Math.max(0,pos-seconds); controller.seek(Math.floor(pos)); return {message:`Moved back to ${fmt(pos)}.`};
+      if((!controller && !follow) || current()===null) return {message:UNSEEN};
+      pos=Math.max(0,pos-seconds);
+      if(follow) followControl("seek", pos); else controller.seek(Math.floor(pos));
+      return {message:`Moved back to ${fmt(pos)}.`};
     }
     clipEnd=null; setPos(pos-seconds); return {message:`Moved back to ${fmt(pos)}.`};
   },
@@ -196,9 +209,11 @@ function handleCommand(raw, at){
   if(/what.*(saved|ideas)|^list (my )?(notes|moments|clips)$/.test(t)) return Marker.list_moments();
   if(/^start (a )?recording$/.test(t)) return Marker.start_recording();
   if(/^stop (the )?recording$/.test(t)) return Marker.stop_recording();
-  if(t==="play"||t==="resume") return Marker.resume_episode();
-  if(t==="pause"||t==="stop") return Marker.pause_episode();
-  return {message:"MRKR didn't catch that. Try “save that”, “go back 30 seconds” or “note” followed by your idea."};
+  if(/^(play|resume|go|continue|keep going)$/.test(t)) return Marker.resume_episode();
+  if(t==="pause"||t==="stop"||t==="wait") return Marker.pause_episode();
+  /* Anything else is a note, timed from when you started typing. */
+  if(rec.active || epOpened) return Marker.save_moment({at, note:text, pause:false});
+  return {message:"Open an episode, then type a note as you listen. Try “save that”, “pause” or “go”."};
 }
 function say(msg, items){
   const c=$("card"); c.replaceChildren(el("div",{textContent:msg}));
@@ -243,9 +258,11 @@ function renderEpisode(){
   document.querySelector(".timeline").hidden=document.querySelector(".times").hidden=!ep.duration;
   $("epTitle").textContent = epName(); $("showName").textContent=ep.show||"";
   $("epTag").textContent = KIND[ep.kind] || "";
-  $("epArt").replaceChildren(...(ep.kind==="apple"?[artEl(ep.art, ep.show, "thumb")]:[]));
-  const link=$("epLink"); link.hidden = ep.kind!=="apple" || !safeUrl(ep.link); if(!link.hidden) link.href=ep.link;
-  const facts = [ep.date && new Date(ep.date).toLocaleDateString(undefined,{year:"numeric",month:"long",day:"numeric"}), ep.duration && fmt(ep.duration), ep.genre].filter(Boolean).join(", ");
+  $("epArt").replaceChildren(...(ep.art?[artEl(ep.art, ep.show||epName(), "thumb")]:[]));
+  const link=$("epLink"); link.textContent = sp ? "Open in Spotify" : "Listen on Apple Podcasts";
+  link.hidden = !["apple","spotify"].includes(ep.kind) || !safeUrl(ep.link); if(!link.hidden) link.href=ep.link;
+  const day = ep.date && new Date(/^\d{4}-\d{2}-\d{2}$/.test(ep.date) ? ep.date+"T12:00:00" : ep.date);
+  const facts = [day && !isNaN(day) && day.toLocaleDateString(undefined,{year:"numeric",month:"long",day:"numeric"}), ep.duration && fmt(ep.duration), ep.genre].filter(Boolean).join(", ");
   $("epFacts").textContent = facts; $("epFacts").hidden = !facts;
   $("epAbout").hidden = !ep.description; $("epDesc").textContent = ep.description||"";
   if(ep.kind!=="apple") $("txStatus").textContent = "";
@@ -296,14 +313,14 @@ function renderExport(){
 
 /* Opening episodes */
 function openEpisode(next, fallback, {quiet=false}={}){
-  setPlaying(false); clipEnd=null; heardAt=null; dropPlayer(); ep=next; $("linkError").textContent="";
+  setPlaying(false); clipEnd=null; heardAt=null; dropPlayer(); ep=next;
   if(!next.spotify) pos=0;
   restore(fallback); renderEpisode(); renderMoments(); renderMarks(); if(next.spotify) pos=0; else setPos(next.sample?190:0);
   $("loader").hidden=true; $("exportBox").hidden=true;
   if(quiet) return;
   epOpened=true; indexEpisode(); writeJSON("marker:last", ep.id);
   history.replaceState(null,"", next.spotify ? "#spotify="+next.spotify : "#podcasts");
-  podSub="episode"; showView("podcasts"); window.scrollTo(0,0);
+  podSub="episode"; showView("podcasts"); window.scrollTo(0,0); renderDock();
 }
 function openSample(){ setPlaying(false); hasAudio=false; backTo="browse"; openEpisode(SAMPLE,EXAMPLES); say("Sample episode opened."); }
 function openAppleEpisode(e){
@@ -317,7 +334,7 @@ function openAppleEpisode(e){
 }
 function reopen(id, meta){
   if(meta.kind==="sample") return openSample();
-  if(meta.kind==="spotify" && meta.spotify) return openSpotify(meta.spotify);
+  if(meta.kind==="spotify" && meta.spotify) return openSpotify(meta.spotify, {title:meta.title, show:meta.show, art:meta.art, description:meta.description, date:meta.date, duration:meta.duration});
   if(meta.kind==="apple" && safeUrl(meta.audioUrl)) return openAppleEpisode({id, ...meta});
 }
 
@@ -343,7 +360,7 @@ function loadSpotifyApi(){
   });
   return spotifyApi;
 }
-function dropPlayer(){ openToken++; try{ controller?.destroy(); }catch(e){} controller=null; known=false; $("spotifyHost").replaceChildren(); }
+function dropPlayer(){ openToken++; stopFollow(); try{ controller?.destroy(); }catch(e){} controller=null; known=false; embedPaused=true; $("spotifyHost").replaceChildren(); }
 async function showSpotifyPlayer(id){
   const token=openToken, slot=el("div"); $("spotifyHost").replaceChildren(slot);
   $("posStatus").textContent="Loading Spotify's player…";
@@ -363,26 +380,88 @@ async function showSpotifyPlayer(id){
     controller=made;
     /* Read only: where the player is. */
     made.addListener("playback_update", e=>{
-      const {position, duration} = e.data || {};
+      const {position, duration, isPaused} = e.data || {};
       if(token!==openToken || !(duration>0) || !isFinite(position)) return;
+      embedPaused = !!isPaused;
       if(!known && !(position>0)) return;
       known=true; pos=position/1000;
       if(ep.duration!==duration/1000) setDuration(duration/1000);
       const text=`MRKR sees you at ${fmt(pos)}.`; if($("posStatus").textContent!==text) $("posStatus").textContent=text;
       if(view==="notes") renderQuickTarget();
+      renderDock();
     });
   });
 }
-/* Only ever called from a click on the page. No voice tool or typed command reaches it. */
 function jumpSpotify(m){
   lastTouched=m.id;
+  if(follow){ followControl("seek", m.start).then(ok=>{ if(ok && !follow?.playing) followControl("play"); }); return; }
   if(!controller){ say(`MRKR can't move this player. Drag it to ${fmt(m.start)}.`); return; }
   controller.resume(); controller.seek(Math.floor(m.start));
 }
-function openSpotify(id){
-  setPlaying(false); hasAudio=false; audio.pause(); backTo="browse";
-  openEpisode({id:"spotify:"+id, kind:"spotify", spotify:id, label:"", duration:0, lines:[], link:"https://open.spotify.com/episode/"+id}, []);
-  showSpotifyPlayer(id);
+function openSpotify(id, meta={}, followApp=false){
+  setPlaying(false); hasAudio=false; audio.pause();
+  openEpisode({id:"spotify:"+id, kind:"spotify", spotify:id, label:"", title:meta.title||"", show:meta.show||"", art:safeUrl(meta.art),
+    description:meta.description||"", date:meta.date||"", duration:meta.duration||0, lines:[], link:"https://open.spotify.com/episode/"+id}, []);
+  if(followApp && spTok) startFollow(); else showSpotifyPlayer(id);
+  if(!meta.title || !meta.art) fillSpotifyMeta(ep);
+}
+/* Title and cover art: from the Web API when connected, otherwise Spotify's public oEmbed. */
+async function fillSpotifyMeta(target){
+  try{
+    let info;
+    if(spTok){
+      const e = await sp(`/episodes/${target.spotify}?market=from_token`);
+      info = {title:e.name, show:e.show?.name, art:spArt(e.images)||spArt(e.show?.images), description:e.description, date:e.release_date, duration:(e.duration_ms||0)/1000};
+    } else {
+      const r = await fetch("https://open.spotify.com/oembed?url="+encodeURIComponent(target.link));
+      if(!r.ok) return; const d = await r.json(); info = {title:d.title, art:safeUrl(d.thumbnail_url)};
+    }
+    if(ep!==target) return;
+    for(const [k,v] of Object.entries(info)) if(v && !target[k]) target[k]=v;
+    renderEpisode(); if(target.duration && !$("dur").textContent.match(/[1-9]/)) setDuration(target.duration);
+    if(epOpened) indexEpisode(); renderDock();
+  }catch(e){}
+}
+
+/* Follow mode: you listen in the Spotify app; MRKR reads where you are and can pause, play and skip back. */
+function startFollow(){
+  stopFollow();
+  $("spotifyHost").replaceChildren(el("p",{className:"sub",textContent:"Listening in your Spotify app. MRKR follows along."}));
+  $("posStatus").textContent = "Checking your Spotify…";
+  follow = {base:0, at:performance.now(), playing:false};
+  follow.poll = setInterval(pollFollow, 3000); follow.tick = setInterval(followTick, 250); pollFollow();
+}
+function stopFollow(){ if(follow){ clearInterval(follow.poll); clearInterval(follow.tick); follow=null; } }
+async function pollFollow(){
+  const f = follow; if(!f) return;
+  let d;
+  try{ d = await sp("/me/player?additional_types=episode"); }
+  catch(e){ if(follow===f) $("posStatus").textContent = spTok ? "MRKR couldn't reach your Spotify." : "Spotify signed out. Connect again to follow along."; return; }
+  if(follow!==f) return;
+  if(!d?.item || d.item.id!==ep.spotify){
+    known=false; f.playing=false;
+    $("posStatus").textContent = d?.item ? "Your Spotify is playing something else now." : "Nothing is playing on your Spotify. Press play there.";
+    renderDock(); return;
+  }
+  f.base = (d.progress_ms||0)/1000; f.at = performance.now(); f.playing = !!d.is_playing; known = true;
+  if(d.item.duration_ms && ep.duration!==d.item.duration_ms/1000) setDuration(d.item.duration_ms/1000);
+  followTick();
+}
+function followTick(){
+  const f = follow; if(!f || !known) return;
+  pos = f.base + (f.playing ? (performance.now()-f.at)/1000 : 0); if(ep.duration) pos = Math.min(pos, ep.duration);
+  const text = `MRKR sees you at ${fmt(pos)} in your Spotify app.`; if($("posStatus").textContent!==text) $("posStatus").textContent = text;
+  if(view==="notes") renderQuickTarget();
+  renderDock();
+}
+async function followControl(action, seconds){
+  const f = follow; if(!f) return false;
+  try{
+    if(action==="pause"){ await sp("/me/player/pause",{method:"PUT"}); f.base=pos; f.at=performance.now(); f.playing=false; }
+    if(action==="play"){ await sp("/me/player/play",{method:"PUT"}); f.base=pos; f.at=performance.now(); f.playing=true; }
+    if(action==="seek"){ await sp(`/me/player/seek?position_ms=${Math.round(seconds*1000)}`,{method:"PUT"}); f.base=seconds; f.at=performance.now(); }
+    renderDock(); return true;
+  }catch(e){ say(e.status===403 ? "Spotify only lets Premium accounts pause or skip from other apps." : "Your Spotify didn't respond. Is it still open?"); return false; }
 }
 
 /* Apple Podcasts directory. JSONP, because Apple's search API is built for cross-site use that way. */
@@ -397,33 +476,56 @@ function jsonp(url){
   });
 }
 const artOf = x => safeUrl(x.artworkUrl600) || safeUrl(x.artworkUrl160) || safeUrl(x.artworkUrl100) || "";
-function showCard(s){
-  const b = el("button",{type:"button",className:"card"}, artEl(artOf(s), s.collectionName, ""),
-    el("span",{className:"cap"}, el("strong",{textContent:s.collectionName||"Untitled show"}), el("span",{className:"sub",textContent:s.artistName||""})));
-  b.onclick = () => openShow(s); return b;
+function card(art, title, by, src, onclick){
+  const b = el("button",{type:"button",className:"card"}, artEl(art, title, ""),
+    el("span",{className:"cap"}, el("strong",{textContent:title||"Untitled show"}), el("span",{className:"sub",textContent:by||""}), ...(src?[el("span",{className:"src",textContent:src})]:[])));
+  b.onclick = onclick; return b;
 }
+const showCard = (s, src) => card(artOf(s), s.collectionName, s.artistName, src, () => { backTo="show"; openShow(s); });
 $("searchForm").onsubmit = async e => {
   e.preventDefault();
-  const term = $("searchInput").value.trim(); if(!term) return;
-  $("searchStatus").textContent = "Searching Apple Podcasts…";
-  try{
-    const d = await jsonp(`https://itunes.apple.com/search?media=podcast&entity=podcast&limit=24&term=${encodeURIComponent(term)}`);
-    const shows = (d.results||[]).filter(r=>r.collectionId);
-    $("shows").replaceChildren(...shows.map(showCard));
-    $("searchStatus").textContent = shows.length ? `${plural(shows.length,"show")} from Apple Podcasts. Pick one to see its episodes.` : "No shows found. Try other words.";
-  }catch(err){ $("searchStatus").textContent = "Apple's podcast directory didn't answer. Check your connection and try again."; }
+  const term = $("searchInput").value.trim(); if(!term) return showLibrary();
+  if(/^(https?:|spotify:)/i.test(term)){   /* a pasted link */
+    const show = term.match(/open\.spotify\.com\/(?:intl-[A-Za-z-]+\/)?show\/([A-Za-z0-9]{22})/);
+    if(show && spTok){ $("searchStatus").textContent=""; return openSpotifyShowById(show[1]); }
+    const r = parseSpotifyLink(term); $("searchStatus").textContent = r.error || "";
+    if(r.id){ $("searchInput").value=""; backTo="browse"; openSpotify(r.id); say("Episode opened."); }
+    return;
+  }
+  $("searchStatus").textContent = spTok ? "Searching Spotify and Apple Podcasts…" : "Searching Apple Podcasts…";
+  $("library").hidden = true; $("results").hidden = false; $("resultsTitle").textContent = `Results for “${term}”`;
+  $("spResultsBox").hidden = !spTok; $("spShows").replaceChildren(); $("shows").replaceChildren();
+  const apple = jsonp(`https://itunes.apple.com/search?media=podcast&entity=podcast&limit=24&term=${encodeURIComponent(term)}`)
+    .then(d => (d.results||[]).filter(r=>r.collectionId)).catch(()=>null);
+  const spot = spTok ? sp(`/search?type=show&market=from_token&limit=24&q=${encodeURIComponent(term)}`).then(d=>(d.shows?.items||[]).filter(Boolean)).catch(()=>null) : Promise.resolve([]);
+  const [ap, sps] = await Promise.all([apple, spot]);
+  if(ap) $("shows").replaceChildren(...ap.map(s=>showCard(s)));
+  else $("shows").replaceChildren(el("p",{className:"empty",textContent:"Apple's podcast directory didn't answer. Try again."}));
+  if(spTok){ if(sps) $("spShows").replaceChildren(...sps.map(spShowCard)); else $("spShows").replaceChildren(el("p",{className:"empty",textContent:"Spotify didn't answer. Try again, or reconnect Spotify."})); }
+  const n = (ap?.length||0) + (sps?.length||0);
+  $("searchStatus").textContent = !ap && !sps ? "Search didn't work. Check your connection and try again."
+    : n ? (spTok ? `${plural(n,"show")} found. Pick one to see its episodes.` : `${plural(ap.length,"show")} from Apple Podcasts. Pick one to see its episodes.`)
+    : "No shows found. Try other words.";
 };
+$("searchInput").addEventListener("search", () => { if(!$("searchInput").value.trim()) showLibrary(); });
+$("clearSearch").onclick = () => { $("searchInput").value = ""; showLibrary(); };
+function showLibrary(){ $("results").hidden = true; $("library").hidden = false; $("searchStatus").textContent = ""; }
+
 async function openShow(s){
   currentShow = s; setSub("show"); window.scrollTo(0,0);
   $("showArt").replaceChildren(artEl(artOf(s), s.collectionName, "big"));
   $("showTitle").textContent = s.collectionName||"Untitled show";
   $("showBy").textContent = [s.artistName, s.primaryGenreName].filter(Boolean).join(", ");
-  const link=$("showLink"); link.hidden=!safeUrl(s.collectionViewUrl); if(!link.hidden) link.href=s.collectionViewUrl;
+  const link=$("showLink"); link.textContent="Listen on Apple Podcasts"; link.hidden=!safeUrl(s.collectionViewUrl); if(!link.hidden) link.href=s.collectionViewUrl;
   $("episodes").replaceChildren(el("p",{className:"sub",textContent:"Loading episodes…"}));
   const token = ++showToken;
   try{
     const d = await jsonp(`https://itunes.apple.com/lookup?id=${encodeURIComponent(s.collectionId)}&media=podcast&entity=podcastEpisode&limit=50`);
     if(token!==showToken) return;
+    const col = (d.results||[]).find(r=>r.kind==="podcast");
+    if(col){ s.feedUrl ||= col.feedUrl; s.primaryGenreName ||= col.primaryGenreName; s.artistName ||= col.artistName; s.collectionViewUrl ||= col.collectionViewUrl;
+      $("showBy").textContent = [s.artistName, s.primaryGenreName].filter(Boolean).join(", ");
+      const l=$("showLink"); l.hidden=!safeUrl(s.collectionViewUrl); if(!l.hidden) l.href=s.collectionViewUrl; }
     const eps = (d.results||[]).filter(r=>r.wrapperType==="podcastEpisode" || r.kind==="podcast-episode");
     $("episodes").replaceChildren(...(eps.length ? eps.map(r=>episodeRow(r,s)) : [el("p",{className:"empty",textContent:"Apple didn't list any episodes for this show."})]));
   }catch(err){ if(token===showToken) $("episodes").replaceChildren(el("p",{className:"empty",textContent:"Episodes didn't load. Go back and try again."})); }
@@ -448,6 +550,164 @@ function renderRecent(){
     b.onclick = () => { backTo="browse"; reopen(id,m); }; return b;
   }));
 }
+
+/* Library: your Spotify shows, Apple's top chart and a few categories, each a row of cover art. */
+const GENRES = ["Business","Technology","News","Comedy","True crime","Health"];
+const region = () => ((navigator.language||"").split("-")[1]||"ca").toLowerCase();
+async function cached(key, ms, fn){
+  try{ const c = JSON.parse(sessionStorage.getItem("mrkr:"+key)); if(c && Date.now()-c.at < ms) return c.data; }catch(e){}
+  const data = await fn();
+  try{ sessionStorage.setItem("mrkr:"+key, JSON.stringify({at:Date.now(), data})); }catch(e){}
+  return data;
+}
+function libRow(id, title){
+  let s = $(id);
+  if(!s){ s = el("section",{id, className:"lib-row"}, el("h2",{textContent:title}), el("div",{className:"strip"}, el("p",{className:"empty",textContent:"Loading…"}))); $("rows").append(s); }
+  return s;
+}
+const fillRow = (s, cards, empty) => s.querySelector(".strip").replaceChildren(...(cards.length ? cards : [el("p",{className:"empty",textContent:empty})]));
+let libraryLoaded = false;
+function loadLibrary(){
+  if(libraryLoaded) return; libraryLoaded = true;
+  const top = libRow("row-top", "Top podcasts");
+  cached("top-"+region(), 36e5, async () => {
+    const d = JSON.parse(await fetchText(`https://rss.applemarketingtools.com/api/v2/${region()}/podcasts/top/25/podcasts.json`));
+    return (d.feed?.results||[]).map(r=>({collectionId:r.id, collectionName:r.name, artistName:r.artistName, artworkUrl600:(r.artworkUrl100||"").replace(/\d+x\d+bb/,"600x600bb"), collectionViewUrl:r.url}));
+  }).then(list => fillRow(top, list.map(s=>showCard(s)), "No chart right now.")).catch(() => top.remove());
+  for(const g of GENRES){
+    const row = libRow("row-"+g.replace(/\W+/g,"-").toLowerCase(), g);
+    cached("genre-"+g, 36e5, () => jsonp(`https://itunes.apple.com/search?media=podcast&entity=podcast&limit=15&term=${encodeURIComponent(g)}`).then(d=>(d.results||[]).filter(r=>r.collectionId)))
+      .then(list => fillRow(row, list.map(s=>showCard(s)), "Nothing found."))
+      .catch(() => fillRow(row, [], "Apple's directory didn't answer. Reload to try again."));
+  }
+}
+function loadSpotifyRow(){
+  const row = libRow("row-spotify", "Your shows on Spotify"); $("rows").prepend(row);
+  sp("/me/shows?limit=50").then(d => fillRow(row, (d?.items||[]).map(i=>i.show).filter(Boolean).map(spShowCard), "No saved shows on Spotify yet. Search to find some."))
+    .catch(() => fillRow(row, [], "Spotify didn't answer. Try reconnecting."));
+}
+
+/* Spotify Web API, signed in with PKCE (no secret needed). Paste the Client ID from developer.spotify.com/dashboard. */
+const SPOTIFY_CLIENT_ID = "";
+const SP_SCOPES = "user-read-playback-state user-modify-playback-state user-read-currently-playing user-read-playback-position user-library-read";
+const redirectUri = () => location.origin + location.pathname;
+const spClientId = () => SPOTIFY_CLIENT_ID || readJSON("mrkr:spClientId", "");
+let spTok = readJSON("mrkr:spToken", null), spNotice = "";
+const spArt = imgs => safeUrl((imgs||[]).find(i=>i.width && i.width<=640 && i.width>=200)?.url) || safeUrl(imgs?.[0]?.url);
+const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+async function spLogin(){
+  if(!spClientId()){ $("spotifySetup").hidden = false; $("spRedirect").textContent = redirectUri(); $("spClientId").focus(); return; }
+  if(!window.crypto?.subtle){ say("Spotify sign-in needs a secure page (https or 127.0.0.1)."); return; }
+  const verifier = b64url(crypto.getRandomValues(new Uint8Array(48))), state = b64url(crypto.getRandomValues(new Uint8Array(16)));
+  writeJSON("mrkr:spAuth", {verifier, state, hash: location.hash});
+  const challenge = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
+  location.assign("https://accounts.spotify.com/authorize?" + new URLSearchParams({response_type:"code", client_id:spClientId(), scope:SP_SCOPES,
+    redirect_uri:redirectUri(), code_challenge_method:"S256", code_challenge:challenge, state}));
+}
+async function spGetToken(body){
+  const r = await fetch("https://accounts.spotify.com/api/token", {method:"POST", headers:{"Content-Type":"application/x-www-form-urlencoded"},
+    body:new URLSearchParams({client_id:spClientId(), ...body})});
+  if(!r.ok) throw new Error("token "+r.status);
+  const d = await r.json();
+  spTok = {access:d.access_token, refresh:d.refresh_token || spTok?.refresh, exp:Date.now() + ((d.expires_in||3600)-60)*1000};
+  writeJSON("mrkr:spToken", spTok);
+}
+async function spFinishLogin(){
+  const q = new URLSearchParams(location.search); if(!q.has("code") && !q.has("error")) return;
+  const saved = readJSON("mrkr:spAuth", null); writeJSON("mrkr:spAuth", null);
+  history.replaceState(null, "", location.pathname + (saved?.hash || ""));
+  if(q.get("error") || !saved || q.get("state")!==saved.state){ spNotice = "Spotify sign-in was cancelled. Try again."; return; }
+  try{ await spGetToken({grant_type:"authorization_code", code:q.get("code"), redirect_uri:redirectUri(), code_verifier:saved.verifier}); spNotice = "Spotify connected."; }
+  catch(e){ spNotice = "Spotify sign-in didn't finish. Check that the Redirect URI in your Spotify app matches this page."; }
+}
+async function sp(path, {method="GET"}={}, retried=false){
+  if(!spTok) throw new Error("not connected");
+  if(Date.now() > spTok.exp){
+    if(!spTok.refresh){ spLogout(); throw new Error("expired"); }
+    try{ await spGetToken({grant_type:"refresh_token", refresh_token:spTok.refresh}); }catch(e){ spLogout(); throw new Error("expired"); }
+  }
+  const r = await fetch("https://api.spotify.com/v1"+path, {method, headers:{Authorization:"Bearer "+spTok.access}});
+  if(r.status===401 && !retried){ spTok.exp = 0; return sp(path, {method}, true); }
+  if(!r.ok){ const err = new Error("spotify "+r.status); err.status = r.status; throw err; }
+  const text = await r.text(); return text ? JSON.parse(text) : null;
+}
+function spLogout(){ spTok = null; writeJSON("mrkr:spToken", null); stopNowPlaying(); renderSpotifyStatus(); $("row-spotify")?.remove(); }
+function renderSpotifyStatus(){
+  $("spotifyConnect").hidden = !!spTok;
+  $("spotifyStatus").replaceChildren(spTok ? el("div",{}, el("span",{className:"sub",textContent:"Spotify connected. "}), btn("Disconnect", spLogout)) : btn("Connect Spotify", spLogin));
+  if(spTok) startNowPlaying();
+}
+const spShowCard = s => card(spArt(s.images), s.name, s.publisher, "Spotify", () => { backTo="show"; openSpotifyShow(s); });
+async function openSpotifyShowById(id){ try{ openSpotifyShow(await sp(`/shows/${id}?market=from_token`)); }catch(e){ $("searchStatus").textContent = "That show didn't load from Spotify."; } }
+async function openSpotifyShow(s){
+  currentShow = s; setSub("show"); window.scrollTo(0,0);
+  $("showArt").replaceChildren(artEl(spArt(s.images), s.name, "big"));
+  $("showTitle").textContent = s.name || "Untitled show"; $("showBy").textContent = s.publisher || "";
+  const link=$("showLink"); link.textContent="Open in Spotify"; link.hidden=!safeUrl(s.external_urls?.spotify); if(!link.hidden) link.href=s.external_urls.spotify;
+  $("episodes").replaceChildren(el("p",{className:"sub",textContent:"Loading episodes…"}));
+  const token = ++showToken;
+  try{
+    const d = await sp(`/shows/${s.id}/episodes?market=from_token&limit=50`);
+    if(token!==showToken) return;
+    const eps = (d?.items||[]).filter(Boolean);
+    $("episodes").replaceChildren(...(eps.length ? eps.map(e=>spEpisodeRow(e,s)) : [el("p",{className:"empty",textContent:"Spotify didn't list any episodes for this show."})]));
+  }catch(err){ if(token===showToken) $("episodes").replaceChildren(el("p",{className:"empty",textContent:"Episodes didn't load from Spotify. Go back and try again."})); }
+}
+function spEpisodeRow(e, s){
+  const date = e.release_date ? new Date(e.release_date+"T12:00:00").toLocaleDateString(undefined,{year:"numeric",month:"short",day:"numeric"}) : "";
+  const meta = {title:e.name, show:s.name, art:spArt(e.images)||spArt(s.images), description:e.description||"", date:e.release_date||"", duration:(e.duration_ms||0)/1000};
+  const open = btn("Open", () => { backTo="show"; openSpotify(e.id, meta); }, ""); open.setAttribute("aria-label", `Open ${e.name||"episode"}`);
+  return el("div",{className:"ep-row"}, artEl(meta.art, e.name, "thumb"),
+    el("div",{}, el("strong",{textContent:e.name||"Untitled episode"}), el("div",{className:"sub time",textContent:[date, e.duration_ms?fmt(e.duration_ms/1000):""].filter(Boolean).join(", ")}), el("p",{textContent:e.description||""})),
+    open);
+}
+
+/* What's playing on your Spotify right now. */
+let npTimer = null;
+function startNowPlaying(){ if(npTimer) return; pollNowPlaying(); npTimer = setInterval(pollNowPlaying, 10000); }
+function stopNowPlaying(){ clearInterval(npTimer); npTimer = null; $("nowPlaying").hidden = true; }
+async function pollNowPlaying(){
+  if(!spTok || document.hidden) return;
+  let d; try{ d = await sp("/me/player?additional_types=episode"); }catch(e){ return; }
+  const box = $("nowPlaying"), it = d?.item;
+  if(!it){ box.hidden = true; return; }
+  box.hidden = false;
+  if(d.currently_playing_type!=="episode"){
+    box.replaceChildren(artEl(spArt(it.album?.images), it.name, ""), el("div",{}, el("div",{className:"label",textContent:"On your Spotify"}), el("strong",{textContent:it.name||"Music"}), el("div",{className:"sub",textContent:"That's music. Play a podcast in Spotify and it shows up here."})));
+    return;
+  }
+  const meta = {title:it.name, show:it.show?.name||"", art:spArt(it.images)||spArt(it.show?.images), description:it.description||"", date:it.release_date||"", duration:(it.duration_ms||0)/1000};
+  const take = btn(ep.spotify===it.id && follow ? "Open notes" : "Take notes on this", () => { backTo="browse"; if(ep.spotify===it.id && follow && epOpened){ podSub="episode"; showView("podcasts"); } else openSpotify(it.id, meta, true); }, "primary");
+  box.replaceChildren(artEl(meta.art, it.name, ""),
+    el("div",{}, el("div",{className:"label",textContent:d.is_playing ? "Playing now on your Spotify" : "Paused on your Spotify"}), el("strong",{textContent:it.name}),
+      el("div",{className:"sub time",textContent:[meta.show, `${fmt((d.progress_ms||0)/1000)} of ${fmt(meta.duration)}`].filter(Boolean).join(", ")})),
+    take);
+}
+document.addEventListener("visibilitychange", () => { if(!document.hidden && spTok) pollNowPlaying(); });
+$("spConnectBtn").onclick = spLogin;
+$("spSetupClose").onclick = () => { $("spotifySetup").hidden = true; };
+$("spSetupForm").onsubmit = e => {
+  e.preventDefault(); const id = $("spClientId").value.trim();
+  if(!/^[0-9a-f]{32}$/i.test(id)){ say("A Spotify Client ID is 32 letters and numbers. Copy it from your app's settings."); return; }
+  writeJSON("mrkr:spClientId", id); spLogin();
+};
+
+/* The dock: what MRKR is playing, with a note box that saves at the moment you start typing. */
+let npArtKey = null;
+function renderDock(){
+  const on = epOpened || rec.active;
+  const artKey = rec.active ? "rec" : epOpened ? ep.art||epName() : "";
+  if(artKey!==npArtKey){ npArtKey = artKey; $("npArt").replaceChildren(...(on ? [artEl(rec.active?"":ep.art, rec.active?"R":(ep.show||epName()), "")] : [])); }
+  $("npTitle").textContent = rec.active ? "Recording: "+rec.current.title : epOpened ? epName() : "Nothing playing";
+  const where = rec.active ? fmt(recElapsed()) : current()===null ? (ep.spotify ? "Press play in Spotify" : "") : fmt(pos) + (ep.duration ? " / "+fmt(ep.duration) : "");
+  $("npTime").textContent = on ? [where, rec.active ? "" : ep.show].filter(Boolean).join(", ") : "Pick an episode to start.";
+  $("npPlay").textContent = isPlayingNow() ? "Pause" : "Play";
+  $("npPlay").disabled = $("npBack").disabled = !epOpened || rec.active;
+  const at = heardAt ?? (rec.active ? recElapsed() : on ? current() : null);
+  $("savePreview").textContent = at===null || !on ? "" : (heardAt!==null ? "Saves " : "Enter saves ") + `${fmt(Math.max(0,at-30))} to ${fmt(at)}`;
+}
+$("npPlay").onclick = () => { const r = isPlayingNow() ? Marker.pause_episode() : Marker.resume_episode(); say(r.message); };
+$("npBack").onclick = () => say(Marker.rewind({seconds:15}).message);
 
 /* Publisher transcripts: the podcast:transcript tag in the show's own feed. */
 let bridgeOn = false;
@@ -600,7 +860,7 @@ async function startRecording(title=""){
   recorder.ondataavailable = e => { if(e.data.size) rec.chunks.push(e.data); };
   recorder.start(1000);
   if($("transcribe").checked) startSpeech();
-  recTimer = setInterval(renderRecLive, 500);
+  recTimer = setInterval(()=>{ renderRecLive(); renderDock(); }, 500);
   closeRecording(); renderRecControls(); renderRecLive(); renderLive();
   return {message:"Recording. Say “save that” or press Clip to keep a moment."};
 }
@@ -612,7 +872,7 @@ async function stopRecording(){
   r.stream.getTracks().forEach(t=>t.stop());
   item.blob = new Blob(r.chunks, {type:item.mime});
   rec = {active:false}; recordings.unshift(item);
-  renderRecControls(); renderRecordings(); await saveRec(item); openRecording(item.id);
+  renderRecControls(); renderRecordings(); renderDock(); await saveRec(item); openRecording(item.id);
   return {message:`Saved a ${fmt(item.duration)} recording with ${plural(item.clips.length,"clip")}.`};
 }
 function startSpeech(){
@@ -748,11 +1008,6 @@ $("closeExport").onclick=()=>$("exportBox").hidden=true;
 $("withExcerpts").onchange=renderExport;
 $("episodeLink").oninput=e=>{ ep.link=e.target.value.trim(); store(); renderExport(); };
 $("copyBtn").onclick=()=>copyText($("exportText"), $("copyMsg"));
-$("linkForm").onsubmit = e => {
-  e.preventDefault();
-  const r=parseSpotifyLink($("spotifyLink").value); $("linkError").textContent=r.error||"";
-  if(r.id){ openSpotify(r.id); $("spotifyLink").value=""; say("Episode opened."); }
-};
 $("manualForm").onsubmit = e => {
   e.preventDefault();
   const m=$("atTime").value.trim().match(/^(?:(\d{1,2}):(?=\d{1,2}:))?(\d{1,3}):([0-5]\d)$/);
@@ -760,23 +1015,27 @@ $("manualForm").onsubmit = e => {
   const r=Marker.save_moment({at:(+(m[1]||0))*3600 + (+m[2])*60 + (+m[3])}); say(r.message); if(r.moment) $("atTime").value="";
 };
 $("epLabel").oninput = e => { if(!ep.spotify) return; ep.label=e.target.value.trim(); $("epTitle").textContent=epName(); store(); if(!$("exportBox").hidden) renderExport(); };
-$("cmd").oninput=e=>{ if(!e.target.value) heardAt=null; else if(heardAt===null) heardAt = rec.active ? recElapsed() : current(); };
-async function send(text){ if(!text.trim()) return; const at = heardAt ?? (rec.active ? recElapsed() : current()); heardAt=null; const r = await handleCommand(text, at); say(r.message, r.items); }
+$("cmd").oninput=e=>{ if(!e.target.value) heardAt=null; else if(heardAt===null) heardAt = rec.active ? recElapsed() : current(); renderDock(); };
+async function send(text){ if(!text.trim()) return; const at = heardAt ?? (rec.active ? recElapsed() : current()); heardAt=null; const r = await handleCommand(text, at); say(r.message, r.items); renderDock(); }
 $("cmdForm").onsubmit=e=>{ e.preventDefault(); send($("cmd").value); $("cmd").value=""; };
 function renderChips(){
-  const list = rec.active ? ["Save that","Note that this is a good quote","What have I saved?","Stop recording"]
-    : view==="record" ? ["Start recording","What have I saved?"]
-    : ep.spotify && epOpened ? ["Save that","Note that this is worth coming back to","Play","Go back 30 seconds","What have I saved?"]
-    : ["Save that","Note that we should try this during onboarding","Play","Go back 30 seconds","Next step: draft the template","What have I saved?"];
+  const list = rec.active ? ["Save that","What have I saved?","Stop recording"]
+    : view==="record" ? ["Start recording"]
+    : epOpened ? ["Save that","Pause","Go","Go back 30 seconds","What have I saved?"]
+    : [];
   $("chips").replaceChildren(...list.map(c=>el("button",{type:"button",textContent:c,onclick:()=>{ heardAt=null; send(c); }})));
 }
 document.addEventListener("keydown",e=>{
-  if(e.target.closest("input,textarea,button,a") || e.metaKey||e.ctrlKey||e.altKey || view!=="podcasts" || podSub!=="episode") return;
+  if(e.target.closest("input,textarea,button,a") || e.metaKey||e.ctrlKey||e.altKey) return;
+  if(e.key==="n" || e.key==="/"){ e.preventDefault(); $("cmd").focus(); return; }   /* jump to the note box */
+  if(view!=="podcasts" || podSub!=="episode") return;
   if(e.code==="Space"){ e.preventDefault(); $("play").click(); } else if(e.key.toLowerCase()==="s") $("saveBtn").click();
 });
 
-/* Start: sample loaded in the background; reopen the last episode on reload. */
+/* Start: finish a Spotify sign-in if we're coming back from one, load the library, reopen the last episode. */
 openEpisode(SAMPLE, EXAMPLES, {quiet:true});
+renderDock(); loadLibrary();
+spFinishLogin().then(() => { renderSpotifyStatus(); if(spTok) loadSpotifyRow(); if(spNotice) say(spNotice); });
 {
   const h = location.hash.slice(1), last = readJSON("marker:last", null), meta = last && readJSON("marker:index",{})[last];
   if((h==="" || h==="podcasts") && meta && meta.kind!=="file") reopen(last, meta); else route();
