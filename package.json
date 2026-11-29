@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "start": "node server/bridge.mjs",
-    "test": "python3 tests/smoke_test.py && python3 tests/spotify_test.py && python3 tests/app_test.py && node tests/bridge_test.mjs"
+    "test": "python3 tests/smoke_test.py && python3 tests/spotify_test.py && python3 tests/app_test.py && python3 tests/catalog_test.py && node tests/bridge_test.mjs"
   },
   "engines": {
     "node": ">=20"

@@ -43,14 +43,13 @@ with sync_playwright() as p:
         return page.inner_text("#card")
 
     def open_link(link):
-        page.fill("#spotifyLink", link)
-        page.press("#spotifyLink", "Enter")
-        return page.inner_text("#linkError") if page.is_visible("#linkError") else ""
+        page.fill("#searchInput", link)
+        page.press("#searchInput", "Enter")
+        return page.inner_text("#searchStatus") if page.is_visible("#searchStatus") else ""
 
     count = lambda: page.inner_text("#count")
 
     for bad, expected in [
-        ("not a link", "full Spotify episode link"),
         (f"https://open.spotify.com/show/{EP}", "whole show"),
         (f"https://open.spotify.com/track/{EP}", "episodes only"),
         (f"https://open.spotify.com.example.com/episode/{EP}", "isn't an open.spotify.com"),

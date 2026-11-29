@@ -8,9 +8,13 @@ MRKR saves the parts of a podcast worth keeping, with your comment on each. Pres
 
 | Section | What it does |
 |---|---|
-| Podcasts | Search Apple's podcast directory, browse shows by cover art, open an episode. Paste a Spotify episode link, load your own file, or try the sample. Shows the publisher's transcript and episode details when available. |
+| Podcasts | A library of shows by cover art: your Spotify shows, Apple's top chart and categories. One search bar for Spotify and Apple Podcasts, which also takes a pasted Spotify episode link. Shows what's playing on your Spotify and lets MRKR follow it. Publisher transcripts and episode details when available. |
 | Notes | Every saved moment and clip in one place. Quick notes by typing or dictation, search, Markdown export. |
 | Record | Record a conversation (with everyone's consent), clip moments as you go, then turn it into an episode draft. |
+
+## Taking notes while you listen
+
+The bar at the bottom shows what's playing, with Pause/Play and back 15 seconds. Type a note and press Enter: it's saved with the 30 seconds before you started typing. The line under the box shows which part it will save. Commands work too: "save that", "pause", "go", "go back 30 seconds". Press `n` anywhere to jump to the box.
 
 ## Run it on your computer
 
@@ -32,7 +36,8 @@ VoiceOS dictation types into any MRKR text box as it would anywhere else.
 ## Not built or not tested yet
 
 - Nothing has run inside VoiceOS. The manifest follows the public docs.
-- Tests use stand-ins for Spotify's player, Apple's directory, the microphone and speech recognition.
+- Tests use stand-ins for Spotify (sign-in, Web API, player), Apple's directory, the microphone and speech recognition.
+- Spotify needs a developer app and its Client ID before Connect Spotify works (see `docs/spotify.md`).
 - No AI summaries outside VoiceOS. No transcripts for Spotify episodes.
 
 ## Docs
