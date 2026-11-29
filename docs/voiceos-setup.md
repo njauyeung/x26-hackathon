@@ -13,6 +13,11 @@ A web page can't add itself to VoiceOS. VoiceOS talks to MRKR through the integr
    npm install
    ```
 3. Add it to VoiceOS. Which menu you have depends on your VoiceOS version:
+   - **Apps > Custom > Build anything > Create**: paste the launch command that this prints (run it inside the folder). VoiceOS connects it as a custom MCP server, without its AI builder:
+     ```bash
+     echo "node $(pwd)/server/mcp.mjs"
+     ```
+     Added this way, VoiceOS uses MRKR's tools but not `voiceos.integration.json`, so there are no approval cards.
    - **Settings > Agent Mode > Integrations > Install from folder** (developer preview): pick the folder.
    - **Settings > Integrations > Custom Integrations > Add**: name it `MRKR` and paste the launch command that this prints (run it inside the folder):
      ```bash
