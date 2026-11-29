@@ -12,7 +12,12 @@ A web page can't add itself to VoiceOS. VoiceOS talks to MRKR through the integr
    git checkout feature/voiceos-connect   # or main, once the pull requests are merged
    npm install
    ```
-3. In VoiceOS: **Settings > Agent Mode > Integrations > Install from folder**, and pick the `x26-hackathon` folder.
+3. Add it to VoiceOS. Which menu you have depends on your VoiceOS version:
+   - **Settings > Agent Mode > Integrations > Install from folder** (developer preview): pick the folder.
+   - **Settings > Integrations > Custom Integrations > Add**: name it `MRKR` and paste the launch command that this prints (run it inside the folder):
+     ```bash
+     echo "$(which node) $(pwd)/server/mcp.mjs"
+     ```
 
 ## Using it
 
