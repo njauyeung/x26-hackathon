@@ -264,3 +264,6 @@ blockquote{margin:6px 0 0;color:var(--muted);border-left:2px solid var(--line);p
   .actions{gap:10px}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* Cover art keeps its size inside flex rows. */
+#epArt,.np-art,#showArt{flex:none;display:block;line-height:0}
