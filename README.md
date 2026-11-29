@@ -14,7 +14,7 @@ MRKR saves the parts of a podcast worth keeping, with your comment on each. Pres
 
 ## Using it by voice
 
-With VoiceOS, press your voice key and talk. Without it, press **Speak** at the bottom (or `m`). Typing is tucked under **Type instead**.
+With VoiceOS, press your voice key and talk. Without it, press the mic button in the player bar (or `m`). There's no typing; edit a note afterwards from its bookmark.
 
 | Say | What happens |
 |---|---|

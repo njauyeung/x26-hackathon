@@ -30,7 +30,7 @@ with sync_playwright() as p:
     page.route(ORIGIN + "/**", files)
     page.goto(ORIGIN + "/")
     page.click("#sampleBtn")
-    page.wait_for_function("document.getElementById('vosStatus').textContent === 'VoiceOS connected'", timeout=15000)
+    page.wait_for_function("document.getElementById('vosStatus').classList.contains('on')", timeout=15000)
     print("ready", flush=True)
     while not select.select([sys.stdin], [], [], 0)[0]:
         page.wait_for_timeout(100)

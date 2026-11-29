@@ -96,9 +96,7 @@ with sync_playwright() as p:
         page.wait_for_selector(f"#view-{name}", state="visible")
 
     def command(text):
-        page.evaluate("document.getElementById('typeBox').open = true")
-        page.fill("#cmd", text)
-        page.press("#cmd", "Enter")
+        page.evaluate("t => send(t)", text)   # same path as speaking
         page.wait_for_timeout(50)
         return page.inner_text("#card")
 
