@@ -733,7 +733,15 @@ function loadLibrary(){
   cached("top-"+region(), 36e5, async () => {
     const d = JSON.parse(await fetchText(`https://rss.applemarketingtools.com/api/v2/${region()}/podcasts/top/25/podcasts.json`));
     return (d.feed?.results||[]).map(r=>({collectionId:r.id, collectionName:r.name, artistName:r.artistName, artworkUrl600:(r.artworkUrl100||"").replace(/\d+x\d+bb/,"600x600bb"), collectionViewUrl:r.url}));
-  }).then(list => fillRow(top, list.map(s=>showCard(s)), "No chart right now.")).catch(() => top.remove());
+  }).then(list => fillRow(top, list.map(s=>showCard(s)), "No chart right now."))
+    .catch(() => {   /* Apple's chart blocks websites: show popular shows from a few categories instead */
+      top.remove();
+      for(const g of ["Business","Technology","News"]){
+        const row = libRow("row-pop-"+g.toLowerCase(), "Popular in "+g);
+        cached("genre-"+g, 36e5, () => jsonp(`https://itunes.apple.com/search?media=podcast&entity=podcast&limit=15&term=${encodeURIComponent(g)}`).then(d=>(d.results||[]).filter(r=>r.collectionId)))
+          .then(list => fillRow(row, list.map(x=>showCard(x)), "Nothing found.")).catch(() => row.remove());
+      }
+    });
   const rt = recommendTerm();
   if(rt){
     const row = libRow("row-recommended", "Recommended for you");
