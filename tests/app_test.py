@@ -96,6 +96,7 @@ with sync_playwright() as p:
         page.wait_for_selector(f"#view-{name}", state="visible")
 
     def command(text):
+        page.evaluate("document.getElementById('typeBox').open = true")
         page.fill("#cmd", text)
         page.press("#cmd", "Enter")
         page.wait_for_timeout(50)
@@ -118,10 +119,11 @@ with sync_playwright() as p:
     assert page.locator(".ep-row").count() == 2
     assert page.get_by_role("button", name="Open Ep Two").is_disabled()
     page.get_by_role("button", name="Open Ep One").click()
-    assert page.inner_text("#epTag") == "Apple Podcasts" and page.is_visible("#epLink")
+    assert "Apple Podcasts" in page.inner_text("#epFacts") and page.is_visible("#epLink")
     page.wait_for_function("document.getElementById('dur').textContent === '1:00'")
     assert "First test episode" in page.text_content("#epDesc")
-    page.wait_for_selector("#transcript .line")
+    page.wait_for_selector("#transcript .line", state="attached")
+    page.click("#txBox summary")  # transcript is folded under the bookmarks
     assert page.locator("#transcript .line").count() == 3
     assert "publisher's feed" in page.inner_text("#txStatus")
     page.click("#play")
@@ -131,7 +133,7 @@ with sync_playwright() as p:
     page.evaluate("setPos(50)")
     assert "Saved 0:20 to 0:50" in command("save that")
     assert page.evaluate("audio.paused && !playing")
-    assert "stuck list" in page.inner_text(".moment blockquote")
+    assert "stuck list" in page.text_content(".moment blockquote")
     assert "Note added" in command("note that apple note")
     assert "Moved back to 0:20" in command("go back 30 seconds")
     page.click("#backBtn")
@@ -141,19 +143,45 @@ with sync_playwright() as p:
     page.click("#clearSearch")
     assert page.is_visible("#recent .card") and "Ep One" in page.inner_text("#recent")
 
+    # Voice: recommend, play what's on screen, list episodes, play by search.
+    shown = command("recommend something about design")
+    assert "Showing 2 podcasts" in shown and page.is_visible("#shows .card")
+    played = command("play other show")
+    page.wait_for_function("!audio.paused")
+    assert "Playing “Ep One”" in played and page.inner_text("#epTitle") == "Ep One"
+    assert "2 episodes of Other Show" in command("which episodes are there?")
+    assert "Paused" in command("pause")
+    nav("notes")
+    assert "Playing" in command("play test show")
+    assert page.is_visible("#episodeView") and "Test Show" in page.inner_text("#showName")
+    command("pause")
+
+    # Bookmarks show as numbered pins on the timeline.
+    page.wait_for_function("ep.duration === 60")
+    assert page.locator("#pins .pin").count() >= 1
+
+    # Speaking through the browser mic runs the same commands.
+    page.evaluate("setPos(50)")
+    page.click("#micBtn")
+    page.evaluate("__say('rewind 45 seconds')")
+    page.click("#micBtn")
+    page.wait_for_function("document.getElementById('card').textContent.includes('Moved back to 0:05')")
+
+    # End of the episode: the bookmarks are offered for review, in order.
+    page.evaluate("setPos(60)")
+    page.wait_for_selector("#reviewNote:not([hidden])")
+    assert "in order" in page.inner_text("#reviewNote")
+    page.click("#backBtn")
+    page.click("#showBackBtn")
+    page.click("#clearSearch")
+
     # 2. Notes: grouped list, quick note, search, export.
     nav("notes")
     assert page.is_visible("#view-notes") and not page.is_visible("#view-podcasts")
-    assert "Ep One" in page.inner_text("#allNotes") and "apple note" in page.inner_text("#allNotes")
-    assert "Ep One" in page.inner_text("#quickTarget")
-    page.click("#quickForm button.primary")
-    assert "Write or dictate" in page.inner_text("#quickMsg")
-    page.fill("#quickNote", "quick idea")
-    page.click("#quickForm button.primary")
-    assert "Saved" in page.inner_text("#quickMsg") and "quick idea" in page.inner_text("#allNotes")
+    assert "Ep One" in page.inner_text("#allNotes") and "Apple note" in page.inner_text("#allNotes")
     page.fill("#noteSearch", "zzz")
     assert "No notes match" in page.inner_text("#allNotes")
-    page.fill("#noteSearch", "quick")
+    page.fill("#noteSearch", "Apple note")
     assert page.locator(".note-row").count() == 1
     page.click("#exportAllBtn")
     assert "# Ep One" in page.input_value("#allExport")
@@ -176,25 +204,24 @@ with sync_playwright() as p:
     assert "1 saved from this recording" in command("what have I saved?")
     assert "can't rewind" in command("go back 30 seconds")
     nav("notes")
-    assert "recording" in page.inner_text("#quickTarget")
     nav("record")
     page.click("#recBtn")
     page.wait_for_selector("#recDetail", state="visible")
     assert page.input_value("#recName") == "Test chat"
     assert page.locator("#recTranscript .line").count() == 2
-    assert page.locator("#recClips .clip").count() == 1 and page.input_value("#recClips textarea") == "great idea"
+    assert page.locator("#recClips .clip").count() == 1 and page.input_value("#recClips textarea") == "Great idea"
     assert page.get_attribute("#recDownload", "download") == "Test chat.webm"
     assert page.evaluate("$('recAudio').src").startswith("blob:")
     page.wait_for_function("$('recAudio').readyState >= 1")
 
     got = page.evaluate("Marker.get_recording()")
-    assert "Test chat" in got["message"] and any("onboarding" in i for i in got["items"]) and any("great idea" in i for i in got["items"])
+    assert "Test chat" in got["message"] and any("onboarding" in i for i in got["items"]) and any("Great idea" in i for i in got["items"])
     msg = page.evaluate("Marker.save_episode_draft({title:'T', description:'D', show_notes:'0:00 Intro'})")["message"]
     assert "draft saved" in msg
     assert page.input_value("#draftTitle") == "T" and page.input_value("#draftNotes") == "0:00 Intro"
     page.fill("#draftDesc", "")
     page.click("#draftFill")
-    assert page.input_value("#draftDesc") == "great idea" and page.input_value("#draftTitle") == "T"
+    assert page.input_value("#draftDesc") == "Great idea" and page.input_value("#draftTitle") == "T"
     page.wait_for_timeout(600)
 
     nav("notes")
@@ -206,7 +233,7 @@ with sync_playwright() as p:
     page.reload()
     page.wait_for_selector("#recList .rec-row")
     page.locator("#recList .rec-row").first.click()
-    assert page.input_value("#draftDesc") == "great idea" and page.evaluate("$('recAudio').src").startswith("blob:")
+    assert page.input_value("#draftDesc") == "Great idea" and page.evaluate("$('recAudio').src").startswith("blob:")
     page.click("#recDelete")
     page.click("#recDelete")
     page.wait_for_selector("#recHome", state="visible")

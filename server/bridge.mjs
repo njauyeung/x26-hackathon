@@ -12,7 +12,8 @@ const FILES = {
   "/app.js": ["app.js", "text/javascript; charset=utf-8"],
   "/styles.css": ["styles.css", "text/css; charset=utf-8"],
 };
-export const TOOLS = ["save_moment", "rewind", "add_note", "list_moments", "pause_episode", "resume_episode",
+export const TOOLS = ["save_moment", "rewind", "skip_forward", "add_note", "list_moments", "pause_episode", "resume_episode",
+  "play_podcast", "find_podcasts", "list_episodes",
   "start_recording", "stop_recording", "get_recording", "save_episode_draft"];
 const HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`]);
 const WAIT_MS = 15000; // starting a recording can wait on the microphone prompt

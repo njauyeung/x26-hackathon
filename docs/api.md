@@ -4,10 +4,13 @@ MRKR has one set of tools. VoiceOS reaches them through the MCP server; other pr
 
 | Tool | What it does | Approval card in VoiceOS |
 |---|---|---|
-| `save_moment` | Saves the last 30 seconds (`seconds` changes it) and pauses the episode. While recording, clips the recording instead. Optional `note`. | Yes |
-| `add_note` | Adds `text` to the latest moment or clip. `field: "next"` makes it a next step. | Yes |
+| `save_moment` | Bookmarks the last 30 seconds (`seconds` changes it). `note` is VoiceOS's short summary of what you said; without one, the episode pauses. While recording, clips the recording instead. | Yes |
+| `add_note` | Adds `text` to the latest bookmark's note. | Yes |
 | `list_moments` | Lists moments in the open episode, or clips in a live recording. | No |
-| `rewind` | Goes back `seconds` (default 30). | No |
+| `rewind`, `skip_forward` | Go back or skip ahead exactly `seconds` (default 30). | No |
+| `play_podcast` | Plays a show or episode by name: on screen first, then Spotify and Apple search. | No |
+| `find_podcasts` | Shows podcasts for a topic or category, or recommendations with no `query`, and returns them so VoiceOS can suggest some. | No |
+| `list_episodes` | Lists the open show's episodes. | No |
 | `pause_episode`, `resume_episode` | Pause and resume the open episode. | No |
 | `start_recording` | Starts recording, if the consent box on the Record page is ticked. Optional `title`. | Yes |
 | `stop_recording` | Stops and saves the recording. | No (to check with VoiceOS) |

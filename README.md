@@ -12,9 +12,23 @@ MRKR saves the parts of a podcast worth keeping, with your comment on each. Pres
 | Notes | Every saved moment and clip in one place. Quick notes by typing or dictation, search, Markdown export. |
 | Record | Record a conversation (with everyone's consent), clip moments as you go, then turn it into an episode draft. |
 
-## Taking notes while you listen
+## Using it by voice
 
-The bar at the bottom shows what's playing, with Pause/Play and back 15 seconds. Type a note and press Enter: it's saved with the 30 seconds before you started typing. The line under the box shows which part it will save. Commands work too: "save that", "pause", "go", "go back 30 seconds". Press `n` anywhere to jump to the box.
+With VoiceOS, press your voice key and talk. Without it, press **Speak** at the bottom (or `m`). Typing is tucked under **Type instead**.
+
+| Say | What happens |
+|---|---|
+| “play Hard Fork” | Plays a show or episode on screen with that name, or searches Spotify and Apple Podcasts |
+| “pause”, “play” or “go” | Pause or resume |
+| “rewind 45 seconds”, “skip”, “skip a minute” | Moves by exactly that much (30 seconds if you don't say) |
+| “save that, the pricing point is the whole argument” | Bookmarks the last 30 seconds with your thought as the note. VoiceOS summarizes what you said. |
+| “save that” | Bookmarks and pauses, so you can say your thought next |
+| anything else while an episode is open | Becomes a note on a new bookmark |
+| “recommend something about AI”, “browse comedy” | Shows matching podcasts; VoiceOS suggests a few |
+| “which episodes are there?” | Lists the open show's episodes |
+| “review my notes” | Reads back your bookmarks in order |
+
+Bookmarks appear as numbered pins on the timeline and as a list under the player. When an episode ends, MRKR points you to them in order.
 
 ## Run it on your computer
 

@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "id": "dev.x26.marker",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "name": "MRKR",
-  "summary": "Save podcast moments and your comments on them, by voice.",
+  "summary": "Play podcasts by voice and bookmark moments with spoken notes.",
   "publisher": {
     "id": "x26-hackathon",
     "name": "x26 hackathon"
@@ -28,7 +28,7 @@
     {
       "name": "save_moment",
       "title": "Save moment",
-      "description": "Save the last 30 seconds of the podcast as a timestamped moment and pause the player, or clip the last part of a live recording. Use when the user presses the voice key to save that, clip that or keep this moment. Put the user's comment in note if they gave one.",
+      "description": "Bookmark the last 30 seconds of the podcast at the current time. Use when the user says save that, bookmark this, or similar. If they also said what they think, put a one- or two-sentence summary of their words in note: first person, their meaning, no new facts. With no note, the episode pauses so they can speak one.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -40,7 +40,7 @@
           },
           "note": {
             "type": "string",
-            "description": "Why the moment mattered, in the user's words.",
+            "description": "A one- or two-sentence summary of what the user said about this moment, in the first person.",
             "maxLength": 2000
           }
         }
@@ -80,39 +80,90 @@
     {
       "name": "rewind",
       "title": "Rewind",
-      "description": "Move the podcast back. Use when the user asks to rewind or go back.",
+      "description": "Go back in the episode by exactly the number of seconds the user said, such as 30 or 45. Defaults to 30.",
       "inputSchema": {
         "type": "object",
         "properties": {
           "seconds": {
             "type": "integer",
-            "description": "Seconds to go back. Defaults to 30.",
+            "description": "Seconds to go back, exactly as the user said.",
             "minimum": 1,
-            "maximum": 600
+            "maximum": 3600
           }
         }
       }
     },
     {
+      "name": "skip_forward",
+      "title": "Skip ahead",
+      "description": "Skip ahead in the episode by exactly the number of seconds the user said. Defaults to 30.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3600,
+            "description": "Seconds to skip ahead, exactly as the user said."
+          }
+        }
+      }
+    },
+    {
+      "name": "play_podcast",
+      "title": "Play podcast",
+      "description": "Play a podcast or episode by name. Looks first at the shows and episodes on the MRKR screen, then searches Spotify and Apple Podcasts, and starts the newest episode of a show. Use for 'play X'.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "The show or episode name the user said."
+          }
+        },
+        "required": [
+          "query"
+        ]
+      }
+    },
+    {
+      "name": "find_podcasts",
+      "title": "Find podcasts",
+      "description": "Search or browse podcasts and show them on the MRKR screen. Use when the user wants a category, a topic, or recommendations. With no query, suggests shows like the ones they listen to. Read the results and recommend two or three with a short reason.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "A topic, category or show name. Leave out for recommendations."
+          }
+        }
+      }
+    },
+    {
+      "name": "list_episodes",
+      "title": "List episodes",
+      "description": "List the episodes of the show open in MRKR, newest first, so you can suggest one or play it with play_podcast.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
       "name": "add_note",
       "title": "Add note",
-      "description": "Add the user's note or next step to the latest saved moment. Saves a moment first if there is none.",
+      "description": "Add to the note on the latest bookmark. Use when the user adds a thought about the moment they just saved. Summarize their words in one or two sentences, first person.",
       "inputSchema": {
         "type": "object",
         "properties": {
           "text": {
             "type": "string",
-            "description": "The user's own words.",
+            "description": "A short first-person summary of what the user added.",
             "minLength": 1,
             "maxLength": 2000
-          },
-          "field": {
-            "type": "string",
-            "description": "'next' for a next step, otherwise 'note'.",
-            "enum": [
-              "note",
-              "next"
-            ]
           }
         },
         "required": [
@@ -128,7 +179,7 @@
             {
               "type": "textField",
               "bind": "{{text}}",
-              "label": "Your words",
+              "label": "Note",
               "multiline": true,
               "required": true
             }
@@ -155,7 +206,7 @@
     {
       "name": "list_moments",
       "title": "List moments",
-      "description": "List what the user has saved from the open episode, or the clips in a live recording.",
+      "description": "List the user's bookmarks in the open episode, in order, with their notes. Use to review notes or answer what they saved.",
       "inputSchema": {
         "type": "object",
         "properties": {}
