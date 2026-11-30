@@ -197,6 +197,24 @@ with sync_playwright() as p:
         page.get_by_role("button", name="Share notes").first.click()
     assert dl.value.suggested_filename.endswith("Ep One.md")
     assert "Apple note" in pathlib.Path(dl.value.path()).read_text()
+    # Click a note to edit it; the trash on hover asks before deleting.
+    page.locator(".note-group .note-edit").first.click()
+    page.fill(".note-group textarea", "Apple note, edited")
+    page.get_by_role("button", name="Save").click()
+    assert "Apple note, edited" in page.inner_text("#allNotes")
+    stored = page.evaluate("Object.keys(localStorage).filter(k => k.startsWith('marker:apple')).map(k => localStorage.getItem(k)).join()")
+    assert "Apple note, edited" in stored
+    page.locator(".note-group .mark").first.hover()
+    page.get_by_role("button", name="Delete note").first.click()
+    assert "Delete this note?" in page.inner_text("#allNotes")
+    page.get_by_role("button", name="Cancel").click()
+    assert "Apple note, edited" in page.inner_text("#allNotes")
+    page.locator(".note-group .mark").first.hover()
+    page.get_by_role("button", name="Delete note").first.click()
+    page.get_by_role("button", name="Delete", exact=True).click()
+    assert "No notes match" in page.inner_text("#allNotes")
+    assert "Apple note" not in page.evaluate("Object.keys(localStorage).filter(k => k.startsWith('marker:apple')).map(k => localStorage.getItem(k)).join()")
+
     page.fill("#noteSearch", "")
     page.locator(".note-group .marquee", has_text="Ep One").first.click()
     assert page.is_visible("#episodeView") and page.inner_text("#epTitle") == "Ep One"

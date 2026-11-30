@@ -305,3 +305,11 @@ blockquote{margin:6px 0 0;color:var(--muted);border-left:2px solid var(--line);p
 .note-group .marks-list{margin:4px 0 0 52px}
 .note-group .mark{grid-template-columns:auto minmax(0,1fr)}
 @media (max-width:600px){.note-group .marks-list{margin-left:0}}
+
+/* Notes: click a note to edit it; trash appears on hover and asks first */
+.note-group .mark{grid-template-columns:auto minmax(0,1fr) auto}
+.note-edit{border:0;background:none;padding:2px 0;text-align:left;font:inherit;font-size:.95rem;font-weight:400;color:var(--ink);border-radius:4px;cursor:text}
+.note-edit:hover{transform:none;background:var(--hover);box-shadow:0 0 0 4px var(--hover)}
+.note-edit.muted{color:var(--muted);font-style:italic}
+.mark.confirming .mark-actions{opacity:1;align-items:center;gap:8px}
+button.danger{background:var(--rec);border-color:var(--rec);color:#fff}
