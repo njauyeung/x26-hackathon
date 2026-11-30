@@ -84,3 +84,16 @@ One branch per change, with a pull request. The public demo is published from th
 ## Content rules
 
 Load audio files only if you recorded them or may use them. Don't commit audio, other people's transcripts or API keys.
+
+## Where notes are saved
+
+In the browser, on that device, in `localStorage` for the site's address. Nothing goes to a server.
+
+| Key | What it holds |
+|---|---|
+| `marker:index` | Every episode you've opened (title, show, art, link) |
+| `marker:<episode id>` | That episode's bookmarks and notes |
+| `marker:last` | The episode to reopen on load |
+| `mrkr:spToken`, `mrkr:spClientId` | Spotify sign-in, if used |
+
+Notes don't follow you to another browser or device, and the public site and `http://127.0.0.1:4317` keep separate notes. To see MRKR as a new user would, open it in a private window, or clear the site's data in the browser (in Chrome, the icon left of the address > Site settings > Delete data).
