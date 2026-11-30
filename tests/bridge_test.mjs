@@ -46,17 +46,13 @@ try {
   page = spawn("python3", ["tests/open_player.py", `http://127.0.0.1:${PORT}`], { env, stdio: ["pipe", "pipe", "inherit"] });
   await new Promise((resolve, reject) => { page.stdout.once("data", resolve); page.once("exit", () => reject(new Error("Player failed to open"))); });
 
-  assert.match((await call("save_moment", { note: "voice note" })).text, /Saved 2:40 to 3:10/);
+  assert.match((await call("save_moment", { note: "voice note" })).text, /Note created at 3:10/);
   assert.match((await call("add_note", { text: "try Friday" })).text, /Note added/);
   assert.match((await call("rewind", { seconds: 30 })).text, /Moved back to 2:40/);
   const list = (await call("list_moments")).text;
   assert.match(list, /2 saved/);
   assert.match(list, /voice note/);
 
-  // Recording tools answer sensibly when there's nothing recorded.
-  assert.match((await call("get_recording")).text, /no recordings yet/);
-  assert.match((await call("stop_recording")).text, /Nothing is recording/);
-  assert.match((await call("start_recording")).text, /agreed to be recorded/);
 
   // REST API: same tools over HTTP.
   const rest = (path, body) => new Promise((resolve, reject) => {
@@ -109,7 +105,7 @@ try {
     try {
       await new Promise((resolve, reject) => { sitePage.stdout.once("data", resolve); sitePage.once("exit", () => reject(new Error("Site page failed to connect"))); });
       const r = await client2.callTool({ name: "save_moment", arguments: { note: "from VoiceOS" } });
-      assert.match(r.content[0].text, /Saved 2:40 to 3:10/);
+      assert.match(r.content[0].text, /Note created at 3:10/);
     } finally { sitePage.stdin.end(); }
   } finally {
     await client2.close();

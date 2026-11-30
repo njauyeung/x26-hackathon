@@ -82,20 +82,5 @@ register("find_podcasts", "Search or browse podcasts and show them on the MRKR s
 register("list_episodes", "List the episodes of the show open in MRKR, newest first, so you can suggest one or play it with play_podcast.", {});
 register("pause_episode", "Pause the podcast that is playing in MRKR.", {});
 register("resume_episode", "Resume the podcast in MRKR after a pause.", {});
-register("start_recording",
-  "Start recording the user's conversation in the Marker tab. Only use when the user asks to record. Everyone in the conversation must have agreed to be recorded.",
-  { title: z.string().max(200).optional().describe("A name for the recording, if the user gave one.") });
-register("stop_recording", "Stop and save the recording that is running in the Marker tab.", {});
-register("get_recording",
-  "Get the transcript and clips of the user's open or latest recording. Use when the user asks to turn a recording into an episode, then write a title, description and show notes from it and call save_episode_draft. Only use what the recording says.",
-  {});
-register("save_episode_draft",
-  "Save an episode title, description and show notes for the user's open or latest recording. Write them from get_recording's result, in plain language, without inventing facts.",
-  {
-    title: z.string().min(1).max(200).describe("Episode title."),
-    description: z.string().min(1).max(4000).describe("A short episode description, two to four sentences."),
-    show_notes: z.string().min(1).max(20000).describe("Show notes with timestamps from the clips, one per line, as 'm:ss Topic'."),
-  });
-
 ensureBridge();
 await server.connect(new StdioServerTransport());

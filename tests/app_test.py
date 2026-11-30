@@ -118,10 +118,11 @@ with sync_playwright() as p:
     assert page.get_by_role("button", name="Open Ep Two").is_disabled()
     page.get_by_role("button", name="Open Ep One").click()
     assert "Apple Podcasts" in page.inner_text("#epFacts") and page.is_visible("#epLink")
-    page.wait_for_function("document.getElementById('dur').textContent === '1:00'")
+    page.wait_for_function("ep.duration === 60")
+    assert page.inner_text("#dur") == "-1:00" and page.inner_text("#npLeft") == "-1:00"
     assert "First test episode" in page.text_content("#epDesc")
     page.wait_for_selector("#transcript .line", state="attached")
-    page.click("#txBox summary")  # transcript is folded under the bookmarks
+    assert not page.is_visible("#txBox")  # loaded for notes, not shown
     assert page.locator("#transcript .line").count() == 3
     assert "publisher's feed" in page.inner_text("#txStatus")
     page.click("#play")
@@ -131,7 +132,7 @@ with sync_playwright() as p:
     page.evaluate("setPos(50)")
     assert "Saved 0:20 to 0:50" in command("save that")
     assert page.evaluate("audio.paused && !playing")
-    assert "stuck list" in page.text_content(".moment blockquote")
+    assert "stuck list" in page.evaluate("excerpt(moments[0])")
     assert "Note added" in command("note that apple note")
     assert "Moved back to 0:20" in command("go back 30 seconds")
     page.click("#backBtn")
@@ -158,12 +159,23 @@ with sync_playwright() as p:
     page.wait_for_function("ep.duration === 60")
     assert page.locator("#pins .pin").count() >= 1
 
-    # Speaking through the browser mic runs the same commands.
+    # Hold to talk: the episode pauses while the mic is held, then carries on.
     page.evaluate("setPos(50)")
-    page.click("#micBtn")
+    page.click("#play")
+    page.wait_for_function("!audio.paused")
+    page.dispatch_event("#micBtn", "pointerdown")
+    page.wait_for_function("audio.paused")
     page.evaluate("__say('rewind 45 seconds')")
-    page.click("#micBtn")
-    page.wait_for_function("document.getElementById('card').textContent.includes('Moved back to 0:05')")
+    page.dispatch_event("#micBtn", "pointerup")
+    page.wait_for_function("!audio.paused && pos < 10")
+    assert page.inner_text("#card").strip() == ""   # no chatter for simple commands
+    page.dispatch_event("#micBtn", "pointerdown")
+    page.evaluate("__say('save that the stuck list is the key idea')")
+    page.dispatch_event("#micBtn", "pointerup")
+    page.wait_for_function("document.getElementById('card').textContent.includes('Note created')")
+    page.wait_for_function("!audio.paused")
+    assert page.locator(".moment .note", has_text="The stuck list is the key idea").count() == 1
+    command("pause")
 
     # End of the episode: the bookmarks are offered for review, in order.
     page.evaluate("setPos(60)")
@@ -173,73 +185,25 @@ with sync_playwright() as p:
     page.click("#showBackBtn")
     page.click("#clearSearch")
 
-    # 2. Notes: grouped list, quick note, search, export.
+    # 2. Notes: grouped by episode, search, share as Markdown, title opens the episode.
     nav("notes")
     assert page.is_visible("#view-notes") and not page.is_visible("#view-podcasts")
     assert "Ep One" in page.inner_text("#allNotes") and "Apple note" in page.inner_text("#allNotes")
     page.fill("#noteSearch", "zzz")
     assert "No notes match" in page.inner_text("#allNotes")
     page.fill("#noteSearch", "Apple note")
-    assert page.locator(".note-row").count() == 1
-    page.click("#exportAllBtn")
-    assert "# Ep One" in page.input_value("#allExport")
-
-    # 3. Record: consent, live transcript, clips by voice, stop, draft.
-    nav("record")
-    page.click("#recBtn")
-    assert "agreed to be recorded" in page.inner_text("#recStatus")
-    page.check("#consent")
-    page.fill("#recTitle", "Test chat")
-    page.click("#recBtn")
-    page.wait_for_selector("#recDot", state="visible")
-    page.wait_for_timeout(1500)
-    page.evaluate("__say('we talked about onboarding')")
-    page.wait_for_timeout(1200)
-    page.evaluate("__say('the stuck list idea')")
-    assert "onboarding" in page.inner_text("#liveTranscript")
-    assert "Clipped 0:00" in command("save that")
-    assert "Note added to the clip" in command("note that great idea")
-    assert "1 saved from this recording" in command("what have I saved?")
-    assert "can't rewind" in command("go back 30 seconds")
-    nav("notes")
-    nav("record")
-    page.click("#recBtn")
-    page.wait_for_selector("#recDetail", state="visible")
-    assert page.input_value("#recName") == "Test chat"
-    assert page.locator("#recTranscript .line").count() == 2
-    assert page.locator("#recClips .clip").count() == 1 and page.input_value("#recClips textarea") == "Great idea"
-    assert page.get_attribute("#recDownload", "download") == "Test chat.webm"
-    assert page.evaluate("$('recAudio').src").startswith("blob:")
-    page.wait_for_function("$('recAudio').readyState >= 1")
-
-    got = page.evaluate("Marker.get_recording()")
-    assert "Test chat" in got["message"] and any("onboarding" in i for i in got["items"]) and any("Great idea" in i for i in got["items"])
-    msg = page.evaluate("Marker.save_episode_draft({title:'T', description:'D', show_notes:'0:00 Intro'})")["message"]
-    assert "draft saved" in msg
-    assert page.input_value("#draftTitle") == "T" and page.input_value("#draftNotes") == "0:00 Intro"
-    page.fill("#draftDesc", "")
-    page.click("#draftFill")
-    assert page.input_value("#draftDesc") == "Great idea" and page.input_value("#draftTitle") == "T"
-    page.wait_for_timeout(600)
-
-    nav("notes")
+    assert page.locator(".note-group .mark").count() == 1
+    with page.expect_download() as dl:
+        page.get_by_role("button", name="Share notes").first.click()
+    assert dl.value.suggested_filename.endswith("Ep One.md")
+    assert "Apple note" in pathlib.Path(dl.value.path()).read_text()
     page.fill("#noteSearch", "")
-    assert "Test chat" in page.inner_text("#allNotes")
-
-    # Recordings and drafts survive a reload.
-    nav("record")
-    page.reload()
-    page.wait_for_selector("#recList .rec-row")
-    page.locator("#recList .rec-row").first.click()
-    assert page.input_value("#draftDesc") == "Great idea" and page.evaluate("$('recAudio').src").startswith("blob:")
-    page.click("#recDelete")
-    page.click("#recDelete")
-    page.wait_for_selector("#recHome", state="visible")
-    assert "No recordings yet" in page.inner_text("#recList")
+    page.locator(".note-group .marquee", has_text="Ep One").first.click()
+    assert page.is_visible("#episodeView") and page.inner_text("#epTitle") == "Ep One"
 
     # Narrow screens: no sideways scrolling.
     page.set_viewport_size({"width": 375, "height": 800})
-    for v in ["podcasts", "notes", "record"]:
+    for v in ["podcasts", "notes"]:
         nav(v)
         assert page.evaluate("document.documentElement.scrollWidth - innerWidth") <= 0, v
 

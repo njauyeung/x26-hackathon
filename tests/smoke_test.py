@@ -13,21 +13,21 @@ with sync_playwright() as p:
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.goto(APP)
     assert page.is_visible("#searchInput")  # opens on the podcast browser
-    page.click("#sampleBtn")
+    page.evaluate("openSample()")
 
     def command(text):
         page.evaluate("t => send(t)", text)   # same path as speaking
         return page.inner_text("#card")
 
-    count = lambda: page.inner_text("#count")
+    count = lambda: page.locator("#moments .moment").count()
 
-    assert count() == "1 bookmark"
+    assert count() == 1
     assert "Saved 2:40 to 3:10" in command("save that")
     assert "Note added" in command("note that this is useful")
     assert "Moved back to 2:40" in command("go back 30 seconds")
     assert "2 saved" in command("what have I saved?")
-    assert "Saved 2:10 to 2:40" in command("a typed note")  # free text becomes a note
-    assert count() == "3 bookmarks"
+    assert "Note created at 2:40" in command("a typed note")  # anything else said becomes a note
+    assert count() == 3
 
     assert page.locator(".moment .stamp").first.inner_text() == "1:14"  # bookmarks listed in time order
     assert "Moved back to 2:10" in command("rewind 30 seconds")
@@ -36,15 +36,15 @@ with sync_playwright() as p:
     assert "Paused" in command("pause") and "Playing" in command("go")
     command("pause")
     page.locator(".moment").first.get_by_role("button", name="Delete").click()
-    assert count() == "2 bookmarks"
+    assert count() == 2
     page.locator("#card button").click()
-    assert count() == "3 bookmarks"
+    assert count() == 3
 
-    page.click("#exportBtn")
-    assert "This is useful" in page.input_value("#exportText")
+    notes = page.evaluate("notesMarkdown(gatherNotes().find(g => g.id === 'sample'))")
+    assert "This is useful" in notes
 
     page.reload()
-    assert count() == "3 bookmarks"
+    assert count() == 3
     assert not errors, errors
     browser.close()
 
