@@ -357,7 +357,7 @@ function openEpisode(next, fallback, {quiet=false}={}){
   history.replaceState(null,"", next.spotify ? "#spotify="+next.spotify : "#podcasts");
   podSub="episode"; showView("podcasts"); window.scrollTo(0,0); renderDock();
 }
-function openSample(){ setPlaying(false); hasAudio=false; backTo="browse"; openEpisode(SAMPLE,EXAMPLES); say("Sample episode opened."); }
+function openSample(){ setPlaying(false); hasAudio=false; backTo="browse"; openEpisode(SAMPLE,EXAMPLES); }
 function openAppleEpisode(e){
   setPlaying(false); audio.pause(); hasAudio=false;
   openEpisode({id:e.id, kind:"apple", title:e.title, show:e.show, art:e.art, link:e.link, audioUrl:e.audioUrl, duration:e.duration||0, lines:[],
@@ -365,7 +365,7 @@ function openAppleEpisode(e){
   const mine = ep; loadTranscript(mine);
   audio.onloadedmetadata = ()=>{ if(ep===mine && isFinite(audio.duration) && audio.duration>0) setDuration(audio.duration); };
   audio.onerror = ()=>{ if(ep===mine) say("This episode's audio didn't load. Try another one, or open it in Apple Podcasts."); };
-  hasAudio=true; audio.src=e.audioUrl; say("Episode opened. Press Play, then say “save that” when something is worth keeping.");
+  hasAudio=true; audio.src=e.audioUrl;
 }
 function reopen(id, meta){
   if(meta.kind==="sample") return openSample();
@@ -524,7 +524,7 @@ $("searchForm").onsubmit = async e => {
     const show = term.match(/open\.spotify\.com\/(?:intl-[A-Za-z-]+\/)?show\/([A-Za-z0-9]{22})/);
     if(show && spTok){ $("searchStatus").textContent=""; return openSpotifyShowById(show[1]); }
     const r = parseSpotifyLink(term); $("searchStatus").textContent = r.error || "";
-    if(r.id){ $("searchInput").value=""; backTo="browse"; openSpotify(r.id); say("Episode opened."); }
+    if(r.id){ $("searchInput").value=""; backTo="browse"; openSpotify(r.id); }
     return;
   }
   await searchCatalog(term);
@@ -829,13 +829,13 @@ function renderDock(){
   const artKey = rec.active ? "rec" : epOpened ? ep.art||epName() : "";
   if(artKey!==npArtKey){ npArtKey = artKey; $("npArt").replaceChildren(...(on ? [artEl(rec.active?"":ep.art, rec.active?"R":(ep.show||epName()), "")] : [])); }
   $("npTitle").textContent = rec.active ? rec.current.title : epOpened ? epName() : "Nothing playing";
-  $("npTime").textContent = rec.active ? "Recording · " + fmt(recElapsed()) : epOpened ? (current()===null && ep.spotify ? "Press play in Spotify" : ep.show || "") : "Press the mic and say “play” and a show";
+  $("npTime").textContent = rec.active ? "Recording · " + fmt(recElapsed()) : epOpened ? (current()===null && ep.spotify ? "Press play in Spotify" : ep.show || "") : "Hold the mic and say “play” and a show";
   const playingNow = isPlayingNow();
   setPlayIcon($("npPlay"), playingNow); setPlayIcon($("play"), playingNow);
   $("npPlay").disabled = $("npBack").disabled = $("npFwd").disabled = $("npSeek").disabled = !epOpened || rec.active;
   const at = epOpened && current()!==null ? pos : 0, len = epOpened ? ep.duration||0 : 0;
   setScrub($("npSeek"), at, len);
-  $("npPos").textContent = fmt(at); $("npLeft").textContent = "-" + fmt(Math.max(0, len-at));
+  $("npPos").textContent = epOpened ? fmt(at) : ""; $("npLeft").textContent = epOpened ? "-" + fmt(Math.max(0, len-at)) : "";
   if(ep.spotify && known){ $("pos").textContent = fmt(pos); $("dur").textContent = "-" + fmt(Math.max(0,(ep.duration||0)-pos)); setScrub($("seek"), pos, ep.duration); }
 }
 $("npSeek").oninput = e => { seekTo(+e.target.value); };

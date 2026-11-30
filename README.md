@@ -10,11 +10,10 @@ MRKR saves the parts of a podcast worth keeping, with your comment on each. Pres
 |---|---|
 | Podcasts | A library of shows by cover art: your Spotify shows, Apple's top chart and categories. One search bar for Spotify and Apple Podcasts, which also takes a pasted Spotify episode link. Shows what's playing on your Spotify and lets MRKR follow it. Publisher transcripts and episode details when available. |
 | Notes | Every saved moment and clip in one place. Quick notes by typing or dictation, search, Markdown export. |
-| Record | Record a conversation (with everyone's consent), clip moments as you go, then turn it into an episode draft. |
 
 ## Using it by voice
 
-With VoiceOS, press your voice key and talk. Without it, press the mic button in the player bar (or `m`). There's no typing; edit a note afterwards from its bookmark.
+With VoiceOS, press your voice key and talk. Without it, hold the mic button in the player bar (or hold `m`); the episode pauses while you hold it and carries on when you let go. There's no typing; edit a note afterwards from its bookmark.
 
 | Say | What happens |
 |---|---|
@@ -57,7 +56,6 @@ Install MRKR once as a VoiceOS integration: **Settings > Agent Mode > Integratio
 | `docs/api.md` | The tools, MCP and REST API |
 | `docs/podcast-sources.md` | Apple directory, transcripts and their limits |
 | `docs/spotify.md` | Spotify links and Spotify's rules |
-| `docs/recording.md` | Recording, consent and privacy |
 | `docs/voiceos-plan.md` | VoiceOS gaps and what to test first |
 | `docs/product-brief.md` | Draft problem statement |
 

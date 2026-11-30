@@ -6,7 +6,7 @@
 <title>MRKR</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231B1F4A'/%3E%3Crect x='12' y='38' width='40' height='10' rx='2' fill='%23ffe45c'/%3E%3Ctext x='32' y='44' text-anchor='middle' font-family='Arial' font-weight='800' font-size='34' fill='%23fff'%3EM%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="styles.css?v=10">
+<link rel="stylesheet" href="styles.css?v=11">
 </head>
 <body>
 <header class="topbar">
@@ -127,7 +127,7 @@
 <div class="dock" aria-label="Player">
   <div class="np">
     <span id="npArt" class="np-art"></span>
-    <div class="np-text"><strong id="npTitle">Nothing playing</strong><span id="npTime" class="np-sub">Press the mic and say “play” and a show</span></div>
+    <div class="np-text"><strong id="npTitle">Nothing playing</strong><span id="npTime" class="np-sub">Hold the mic and say “play” and a show</span></div>
   </div>
   <div class="np-center">
     <div class="np-ctrl">
@@ -135,7 +135,7 @@
       <button type="button" id="npPlay" class="play-btn" aria-label="Play"><svg class="ic i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg><svg class="ic i-pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="13.5" y="5" width="4" height="14" rx="1" fill="currentColor"/></svg></button>
       <button type="button" id="npFwd" class="icon-btn" aria-label="Skip 30 seconds"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.5 8.5A8.5 8.5 0 1 0 20.5 12"/><path d="M19.5 3.5v5h-5"/><text x="11.7" y="15.4" text-anchor="middle" font-size="7.2" font-weight="700" fill="currentColor" stroke="none" font-family="Plus Jakarta Sans, sans-serif">30</text></svg></button>
     </div>
-    <div class="np-bar"><span id="npPos" class="time">0:00</span><input type="range" id="npSeek" class="scrub" min="0" max="0" step="1" value="0" aria-label="Playback position"><span id="npLeft" class="time">-0:00</span></div>
+    <div class="np-bar"><span id="npPos" class="time"></span><input type="range" id="npSeek" class="scrub" min="0" max="0" step="1" value="0" aria-label="Playback position"><span id="npLeft" class="time"></span></div>
   </div>
   <div class="np-right">
     <button type="button" id="micBtn" class="mic-btn" aria-pressed="false" aria-label="Hold to speak" title="Hold and speak: “save that, …”, “pause”, “rewind 45 seconds”, “play Hard Fork”"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></button>
@@ -143,6 +143,6 @@
   <div id="card" class="toast" role="status" aria-live="polite"></div>
 </div>
 <audio id="audio" preload="metadata"></audio>
-<script src="app.js?v=10"></script>
+<script src="app.js?v=11"></script>
 </body>
 </html>
