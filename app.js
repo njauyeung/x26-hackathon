@@ -971,9 +971,35 @@ function renderNotes(){
       el("ol",{className:"marks-list"}, ...[...g.items].sort((a,b)=>a.start-b.start).map(i=>{
         const stamp = el("button",{type:"button",className:"stamp time",textContent:fmt(i.start),title:"Play from here"});
         stamp.onclick = () => openFromNotes(g, i.start);
-        return el("li",{className:"mark"}, stamp, el("p",{className:"note"+(i.note?"":" muted"),textContent:i.note||"No note"}));
+        const note = el("button",{type:"button",className:"note note-edit"+(i.note?"":" muted"),textContent:i.note||"No note",title:"Edit note"});
+        const li = el("li",{className:"mark"}, stamp, note,
+          el("div",{className:"mark-actions"}, iconBtn("trash","Delete note",()=>confirmDelete(li, g, i))));
+        note.onclick = () => editStoredNote(li, g, i);
+        return li;
       })));
   }) : [el("p",{className:"empty",textContent: q ? "No notes match that search." : "No notes yet. Bookmark a moment in an episode."})]));
+}
+/* Notes live in this browser's localStorage, one key per episode ("marker:<episode id>").
+   Changes made here go to that key, or to the open episode when it's the same one. */
+function updateStoredNotes(id, change){
+  if(epOpened && ep.id===id){ change(moments); changed(); return; }
+  const d = readJSON("marker:"+id, null); if(!d) return;
+  change(d.moments); writeJSON("marker:"+id, d);
+}
+function editStoredNote(li, g, i){
+  const box = el("textarea",{value:i.note||"",rows:2}); box.setAttribute("aria-label","Edit note");
+  const save = () => { const v = box.value.trim(); updateStoredNotes(g.id, list => { const m = list.find(x=>x.id===i.id); if(m) m.note = v; }); renderNotes(); };
+  box.onkeydown = e => { if(e.key==="Enter" && !e.shiftKey){ e.preventDefault(); save(); } if(e.key==="Escape") renderNotes(); };
+  li.querySelector(".note").replaceWith(el("div",{className:"edit"}, box,
+    el("div",{className:"row"}, btn("Save", save, "small primary"), btn("Cancel", renderNotes, "small"))));
+  box.focus(); box.select();
+}
+function confirmDelete(li, g, i){
+  li.classList.add("confirming");
+  li.querySelector(".mark-actions").replaceChildren(el("span",{className:"sub",textContent:"Delete this note?"}),
+    btn("Delete", () => { updateStoredNotes(g.id, list => { const k = list.findIndex(x=>x.id===i.id); if(k>=0) list.splice(k,1); }); renderNotes(); }, "small danger"),
+    btn("Cancel", renderNotes, "small"));
+  li.querySelector(".danger").focus();
 }
 /* Open the episode a note came from, at that note if given. */
 function openFromNotes(g, at){
