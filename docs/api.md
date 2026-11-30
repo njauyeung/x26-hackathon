@@ -6,7 +6,7 @@ MRKR has one set of tools. VoiceOS reaches them through the MCP server; other pr
 |---|---|---|
 | `save_moment` | Bookmarks the last 30 seconds (`seconds` changes it). `note` is VoiceOS's short summary of what you said; without one, the episode pauses. | Yes |
 | `add_note` | Adds `text` to the latest bookmark's note. | Yes |
-| `list_moments` | Lists moments in the open episode, or clips in a live recording. | No |
+| `list_moments` | Lists the bookmarks in the open episode. | No |
 | `rewind`, `skip_forward` | Go back or skip ahead exactly `seconds` (default 30). | No |
 | `play_podcast` | Plays a show or episode by name: on screen first, then Spotify and Apple search. | No |
 | `find_podcasts` | Shows podcasts for a topic or category, or recommendations with no `query`, and returns them so VoiceOS can suggest some. | No |
@@ -15,7 +15,7 @@ MRKR has one set of tools. VoiceOS reaches them through the MCP server; other pr
 
 ## MCP
 
-`voiceos.integration.json` runs `node server/mcp.mjs`. To say "write an episode from my recording", VoiceOS's assistant calls `get_recording`, writes the draft, then calls `save_episode_draft`; you approve it on a card.
+`voiceos.integration.json` runs `node server/mcp.mjs`.
 
 ## REST
 
