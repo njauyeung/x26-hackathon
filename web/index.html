@@ -6,7 +6,7 @@
 <title>MRKR</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231B1F4A'/%3E%3Crect x='12' y='38' width='40' height='10' rx='2' fill='%23ffe45c'/%3E%3Ctext x='32' y='44' text-anchor='middle' font-family='Arial' font-weight='800' font-size='34' fill='%23fff'%3EM%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="styles.css?v=9">
+<link rel="stylesheet" href="styles.css?v=11">
 </head>
 <body>
 <header class="topbar">
@@ -14,11 +14,10 @@
   <nav class="tabs" aria-label="Sections">
     <a href="#podcasts" data-view="podcasts"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg><span>Podcasts</span></a>
     <a href="#notes" data-view="notes"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M9.5 11h6M9.5 15h6"/></svg><span>Notes</span></a>
-    <a href="#record" data-view="record"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg><span>Record</span><span class="rec-dot" id="recDot" hidden title="Recording"></span></a>
   </nav>
   <div class="top-right">
     <span id="vosStatus" class="vos" title="Install MRKR in VoiceOS, then press your VoiceOS key.">VoiceOS</span>
-    <div id="spotifyStatus"></div>
+    <div id="spotifyStatus" hidden></div>
   </div>
 </header>
 
@@ -26,18 +25,13 @@
 <!-- 1. Podcasts -->
 <section class="view" id="view-podcasts" aria-label="Podcasts">
   <div id="browse">
-    <form id="searchForm" class="bar search-top" role="search">
-      <input type="search" id="searchInput" placeholder="Search podcasts, or paste a Spotify episode link" aria-label="Search podcasts">
-      <button class="primary">Search</button>
+    <form id="searchForm" class="search-top" role="search">
+      <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+      <input type="search" id="searchInput" placeholder="What do you want to listen to?" aria-label="Search podcasts" enterkeyhint="search">
     </form>
     <p id="searchStatus" class="sub" role="status"></p>
 
     <section class="panel now" id="nowPlaying" hidden></section>
-
-    <section class="panel connect" id="spotifyConnect" hidden>
-      <div><strong>Connect Spotify</strong><p class="sub">Search Spotify's catalog, see your saved shows, and follow what's playing in your Spotify app.</p></div>
-      <button type="button" class="primary" id="spConnectBtn">Connect Spotify</button>
-    </section>
 
     <section class="panel" id="spotifySetup" hidden>
       <h2>Set up the Spotify connection</h2>
@@ -60,17 +54,8 @@
     <div id="library">
       <section id="recentBox" class="lib-row" hidden><h2>Recently opened</h2><div id="recent" class="strip"></div></section>
       <div id="rows"></div>
-      <section class="lib-row"><h2>Browse by category</h2><div id="cats" class="cats"></div></section>
     </div>
 
-    <p class="sub more">Or try the <button type="button" class="linkish" id="sampleBtn">sample episode</button>, or load <button type="button" class="linkish" id="loadBtn">your own file</button>.</p>
-    <section class="panel" id="loader" hidden style="margin-bottom:16px">
-      <h2>Load an episode you're allowed to use</h2>
-      <p class="sub">Your files stay in this browser. MRKR doesn't transcribe episodes yet, so add a .vtt or .srt transcript to see excerpts.</p>
-      <label for="audioFile">Audio file</label><input type="file" id="audioFile" accept="audio/*">
-      <label for="transcriptFile">Transcript (optional)</label><input type="file" id="transcriptFile" accept=".vtt,.srt">
-      <div class="row" style="margin-top:12px"><button id="openEpisode" class="primary">Open episode</button><span id="loadError" role="alert"></span></div>
-    </section>
   </div>
 
   <div id="showView" hidden>
@@ -115,95 +100,34 @@
     </div>
     <p class="status" id="posStatus" role="status"></p>
 
-    <section class="block" aria-label="Bookmarks">
-      <div class="block-head">
-        <h2>Bookmarks</h2><span class="sub" id="count"></span>
-        <button type="button" id="exportBtn" class="pill" aria-label="Export notes"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M7.5 7.5 12 3l4.5 4.5"/><path d="M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6"/></svg><span>Export</span></button>
-      </div>
-      <div id="exportBox" class="export" hidden>
-        <label id="excerptOption" class="check"><input type="checkbox" id="withExcerpts" checked> Include what was said</label>
-        <textarea id="exportText" readonly aria-label="Notes in Markdown"></textarea>
-        <div class="row"><button type="button" id="copyBtn" class="pill primary">Copy</button><button type="button" id="closeExport" class="pill">Close</button><span id="copyMsg" class="sub" role="status"></span></div>
-      </div>
+    <details class="block marks-block" id="marksBox" open>
+      <summary>Bookmarks <span class="count" id="count"></span></summary>
       <p class="review" id="reviewNote" hidden></p>
       <ol id="moments" class="marks-list"></ol>
-    </section>
+    </details>
 
     <section class="block" id="moreBox" hidden><h2 id="moreTitle">More episodes</h2><ol id="moreEps" class="track-list"></ol></section>
 
     <details class="block" id="epAbout" hidden><summary>About this episode</summary><p id="epDesc"></p></details>
-    <details class="block" id="txBox"><summary>Transcript</summary><p class="sub" id="txStatus" role="status"></p><div id="transcript" aria-label="Transcript"></div></details>
+    <details class="block" id="txBox" hidden><summary>Transcript</summary><p class="sub" id="txStatus" role="status"></p><div id="transcript" aria-label="Transcript"></div></details>
   </div>
 </section>
 
 <!-- 2. Notes -->
 <section class="view" id="view-notes" hidden aria-label="Notes">
-  <header class="head"><h1>Notes</h1><p class="sub">Every bookmark, in the order you made it in each episode.</p></header>
-  <div class="note-tools">
+  <form class="search-top" role="search" onsubmit="return false">
+    <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
     <input type="search" id="noteSearch" placeholder="Search your notes" aria-label="Search your notes">
-    <button type="button" id="exportAllBtn">Export all as Markdown</button>
-  </div>
-  <div id="allExportBox" class="panel" hidden>
-    <textarea id="allExport" readonly aria-label="All notes in Markdown"></textarea>
-    <div class="row"><button type="button" class="primary" id="copyAll">Copy</button><span id="copyAllMsg" role="status"></span></div>
-  </div>
+  </form>
   <div id="allNotes"></div>
 </section>
 
-<!-- 3. Record -->
-<section class="view" id="view-record" hidden aria-label="Record">
-  <div id="recHome">
-    <header class="head"><h1>Record a conversation</h1><p class="sub">Record, clip the good parts as you go, then turn it into an episode.</p></header>
-    <div class="rec-grid">
-      <section class="panel">
-        <label class="check"><input type="checkbox" id="consent"> Everyone in this conversation agreed to be recorded.</label>
-        <label class="check"><input type="checkbox" id="transcribe" checked> Show a live transcript. Your browser's speech service does this; in Chrome, audio is sent to Google.</label>
-        <label for="recTitle">Name (optional)</label><input type="text" id="recTitle" maxlength="200" placeholder="Coffee with Sam">
-        <div class="rec-big"><button type="button" id="recBtn" class="primary">Start recording</button><span id="recTime" class="time" hidden>0:00</span><button type="button" id="clipBtn" disabled>Clip last 30s</button></div>
-        <p id="recStatus" class="sub" role="status"></p>
-        <div id="liveBox" hidden>
-          <p class="sub" id="liveClips"></p>
-          <div id="liveTranscript" aria-live="polite"></div>
-        </div>
-      </section>
-      <section class="panel">
-        <h2 style="margin-bottom:10px">Your recordings</h2>
-        <div id="recList"></div>
-        <p class="hint">Recordings stay in this browser. Download any you want to keep.</p>
-      </section>
-    </div>
-  </div>
-
-  <div id="recDetail" hidden>
-    <button class="icon-btn back-btn" id="recBackBtn" type="button" aria-label="Back to recordings"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
-    <div class="rec-grid">
-      <section class="panel">
-        <label for="recName">Recording name</label><input type="text" id="recName" maxlength="200">
-        <audio id="recAudio" controls preload="metadata"></audio>
-        <div class="row"><a class="btn" id="recDownload">Download audio</a><button type="button" id="recDelete">Delete recording</button></div>
-        <h2 style="margin-top:16px">Clips</h2>
-        <div id="recClips"></div>
-        <h2 style="margin-top:16px">Transcript</h2>
-        <div id="recTranscript"></div>
-      </section>
-      <section class="panel">
-        <h2>Episode draft</h2>
-        <p class="sub">With VoiceOS, say “write an episode from my recording”. Its assistant reads the transcript and clips, then fills this in after you approve.</p>
-        <label for="draftTitle">Episode title</label><input type="text" id="draftTitle" maxlength="200">
-        <label for="draftDesc">Description</label><textarea id="draftDesc" rows="4"></textarea>
-        <label for="draftNotes">Show notes</label><textarea id="draftNotes"></textarea>
-        <div class="row" style="margin-top:10px"><button type="button" id="draftFill">Fill empty fields from clips</button><button type="button" class="primary" id="draftCopy">Copy title and notes</button><span id="draftMsg" role="status"></span></div>
-        <p class="hint">“Fill empty fields” uses a simple template, not AI. Review everything before you publish.</p>
-      </section>
-    </div>
-  </div>
-</section>
 </main>
 
 <div class="dock" aria-label="Player">
   <div class="np">
     <span id="npArt" class="np-art"></span>
-    <div class="np-text"><strong id="npTitle">Nothing playing</strong><span id="npTime" class="np-sub">Press the mic and say “play” and a show</span></div>
+    <div class="np-text"><strong id="npTitle">Nothing playing</strong><span id="npTime" class="np-sub">Hold the mic and say “play” and a show</span></div>
   </div>
   <div class="np-center">
     <div class="np-ctrl">
@@ -211,14 +135,14 @@
       <button type="button" id="npPlay" class="play-btn" aria-label="Play"><svg class="ic i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg><svg class="ic i-pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="13.5" y="5" width="4" height="14" rx="1" fill="currentColor"/></svg></button>
       <button type="button" id="npFwd" class="icon-btn" aria-label="Skip 30 seconds"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.5 8.5A8.5 8.5 0 1 0 20.5 12"/><path d="M19.5 3.5v5h-5"/><text x="11.7" y="15.4" text-anchor="middle" font-size="7.2" font-weight="700" fill="currentColor" stroke="none" font-family="Plus Jakarta Sans, sans-serif">30</text></svg></button>
     </div>
-    <input type="range" id="npSeek" class="scrub" min="0" max="0" step="1" value="0" aria-label="Playback position">
+    <div class="np-bar"><span id="npPos" class="time"></span><input type="range" id="npSeek" class="scrub" min="0" max="0" step="1" value="0" aria-label="Playback position"><span id="npLeft" class="time"></span></div>
   </div>
   <div class="np-right">
-    <button type="button" id="micBtn" class="mic-btn" aria-pressed="false" aria-label="Speak a note or command" title="Speak: “save that, …”, “pause”, “rewind 45 seconds”, “play Hard Fork”"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></button>
+    <button type="button" id="micBtn" class="mic-btn" aria-pressed="false" aria-label="Hold to speak" title="Hold and speak: “save that, …”, “pause”, “rewind 45 seconds”, “play Hard Fork”"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></button>
   </div>
   <div id="card" class="toast" role="status" aria-live="polite"></div>
 </div>
 <audio id="audio" preload="metadata"></audio>
-<script src="app.js?v=9"></script>
+<script src="app.js?v=11"></script>
 </body>
 </html>

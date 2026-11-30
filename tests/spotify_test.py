@@ -46,7 +46,7 @@ with sync_playwright() as p:
         page.press("#searchInput", "Enter")
         return page.inner_text("#searchStatus") if page.is_visible("#searchStatus") else ""
 
-    count = lambda: page.inner_text("#count")
+    count = lambda: page.locator("#moments .moment").count()
 
     for bad, expected in [
         (f"https://open.spotify.com/show/{EP}", "whole show"),
@@ -63,13 +63,13 @@ with sync_playwright() as p:
     page.wait_for_function("!!window.__listeners?.playback_update")
     assert page.evaluate("window.__options.uri") == f"spotify:episode:{EP}"
     assert page.url.endswith("#spotify=" + EP)
-    assert count() == "0 bookmarks"
+    assert count() == 0
     assert page.is_visible("#play") and not page.is_visible("#txBox")
 
     # Position unknown: nothing is guessed.
     assert "can't see where you are" in command("save that")
     assert "wasn't saved" in command("note that this matters")
-    assert count() == "0 bookmarks"
+    assert count() == 0
 
     page.evaluate("__emit(754, 3600)")
     assert "12:34" in page.inner_text("#posStatus")
@@ -91,30 +91,28 @@ with sync_playwright() as p:
     page.evaluate("Marker.add_note({text:'x'}); Marker.list_moments()")
     assert calls() == []
 
-    page.get_by_role("button", name="Play from here").first.click()
+    page.locator(".moment .stamp").first.click()
     assert calls() == [["resume"], ["seek", 724]]
 
     page.evaluate("window.__calls = []")
     spoken = command("an idea worth keeping")   # anything else you say becomes a note
-    assert "Saved 11:34 to 12:04" in spoken and "note is attached" in spoken and calls() == []
+    assert "Note created at 12:04" in spoken and calls() == []
 
-    page.click("#exportBtn")
-    notes = page.input_value("#exportText")
+    notes = page.evaluate(f"notesMarkdown(gatherNotes().find(g => g.id === 'spotify:{EP}'))")
     assert notes.startswith("# Your Spotify episode") and f"https://open.spotify.com/episode/{EP}" in notes
-    assert "This matters" in notes and "An idea worth keeping" in notes and not page.is_visible("#withExcerpts")
+    assert "This matters" in notes and "An idea worth keeping" in notes
     saved = json.loads(page.evaluate(f"localStorage.getItem('marker:spotify:{EP}')"))
     assert set(saved) <= {"moments", "nextId", "link", "label"}
-    page.click("#closeExport")
 
     page.reload()
     page.wait_for_function("!!window.__listeners?.playback_update")
     assert page.inner_text("#epTitle") == "Your Spotify episode" and page.locator(".moment").count() == 2
 
     page.click("#backBtn")
-    page.click("#sampleBtn")
+    page.evaluate("openSample()")
     assert page.inner_text("#epTitle") == "The first week problem" and "#spotify" not in page.url
     assert "Moved back to 2:40" in command("go back 30 seconds")
-    assert page.is_visible("#play") and page.is_visible("#txBox") and not page.is_visible("#spotifyBox")
+    assert page.is_visible("#play") and not page.is_visible("#txBox") and not page.is_visible("#spotifyBox")
 
     # If Spotify's script can't load, the plain official player still appears.
     other = browser.new_page()

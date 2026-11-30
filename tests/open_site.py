@@ -29,7 +29,7 @@ with sync_playwright() as p:
     page = context.new_page()
     page.route(ORIGIN + "/**", files)
     page.goto(ORIGIN + "/")
-    page.click("#sampleBtn")
+    page.evaluate("openSample()")
     page.wait_for_function("document.getElementById('vosStatus').classList.contains('on')", timeout=15000)
     print("ready", flush=True)
     while not select.select([sys.stdin], [], [], 0)[0]:

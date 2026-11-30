@@ -13,8 +13,7 @@ const FILES = {
   "/styles.css": ["styles.css", "text/css; charset=utf-8"],
 };
 export const TOOLS = ["save_moment", "rewind", "skip_forward", "add_note", "list_moments", "pause_episode", "resume_episode",
-  "play_podcast", "find_podcasts", "list_episodes",
-  "start_recording", "stop_recording", "get_recording", "save_episode_draft"];
+  "play_podcast", "find_podcasts", "list_episodes"];
 const HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`]);
 // The public MRKR site may connect to receive VoiceOS commands. It can't send commands itself.
 const SITES = new Set(["https://njauyeung.github.io", ...(process.env.MARKER_SITES || "").split(",").filter(Boolean)]);

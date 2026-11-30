@@ -28,7 +28,7 @@ const EXAMPLES = [{id:1,start:74,end:121,note:"Try a stuck list with our next ne
 const KIND = {sample:"Sample", file:"Your file", spotify:"Spotify", apple:"Apple Podcasts", recording:"Your recording"};
 
 let ep = SAMPLE, moments = [], pos = 190, playing = false, hasAudio = false, clipEnd = null, heardAt = null, lastTouched = null, nextId = 2, timer = null, undo = null;
-let pendingPlay = false;
+let pendingPlay = false, pendingSeek = null;
 let known = false, controller = null, openToken = 0, spotifyApi = null, epOpened = false, embedPaused = true, follow = null;
 let view = "podcasts", podSub = "browse", backTo = "browse", currentShow = null, showToken = 0;
 let rec = {active:false}, recordings = [], openRecId = null, recTimer = null, recUrl = null, recClipEnd = null;
@@ -60,7 +60,7 @@ function artEl(url, name, cls){
   return el("span",{className:"art art-ph "+cls, textContent:(name||"?").trim().charAt(0).toUpperCase(), ariaHidden:"true"});
 }
 
-/* Storage. Episode notes in localStorage, recordings in IndexedDB. */
+/* Storage: episode notes in localStorage. */
 function indexEpisode(){
   const idx = readJSON("marker:index",{});
   idx[ep.id] = {title:epName(), show:ep.show||"", art:ep.art||"", link:ep.link||"", kind:ep.kind, audioUrl:ep.audioUrl||"", duration:ep.duration||0, spotify:ep.spotify||"",
@@ -74,14 +74,6 @@ function restore(fallback){
   if(d){ moments=d.moments||[]; nextId=d.nextId||moments.length+2; ep.link=d.link||ep.link||""; if(ep.spotify) ep.label=d.label||""; }
   lastTouched = moments.length ? moments[moments.length-1].id : null; undo=null;
 }
-const DB = (()=>{
-  let p = null;
-  const open = () => p ??= new Promise((res,rej)=>{ const r=indexedDB.open("marker",1); r.onupgradeneeded=()=>r.result.createObjectStore("recordings",{keyPath:"id"}); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); });
-  const run = (mode, fn) => open().then(db => new Promise((res,rej)=>{ const t=db.transaction("recordings",mode); const q=fn(t.objectStore("recordings")); t.oncomplete=()=>res(q.result); t.onerror=()=>rej(t.error); }));
-  return { all:()=>run("readonly",s=>s.getAll()), put:r=>run("readwrite",s=>s.put(r)), del:id=>run("readwrite",s=>s.delete(id)) };
-})();
-function saveRec(r){ return DB.put(r).catch(()=>{ $("recStatus").textContent="This browser couldn't store the recording. Download it before you leave the page."; }); }
-const saveSoon = (()=>{ let t; return r=>{ clearTimeout(t); t=setTimeout(()=>saveRec(r),400); }; })();
 
 /* Player. The sample has no audio, so a clock stands in for it. */
 function setPos(s){ if(ep.spotify) return; pos = clamp(s,0,limit()); if(hasAudio) audio.currentTime = pos; tickUI(); }
@@ -109,13 +101,13 @@ function renderReview(){
 audio.addEventListener("timeupdate",()=>{ if(hasAudio){ pos=audio.currentTime; checkEnd(); tickUI(); }});
 audio.addEventListener("ended",()=>setPlaying(false));
 function setDuration(d){
-  ep.duration=d; $("dur").textContent=fmt(d); $("seek").max=Math.floor(d);
+  ep.duration=d; $("dur").textContent="-"+fmt(Math.max(0,d-pos)); $("seek").max=Math.floor(d);
   document.querySelector(".progress").hidden=$("pins").hidden=!d; renderMarks();
 }
 
 let nowIdx = -2;
 function tickUI(){
-  $("pos").textContent = fmt(pos); setScrub($("seek"), pos, ep.duration);
+  $("pos").textContent = fmt(pos); $("dur").textContent = "-" + fmt(Math.max(0,(ep.duration||0)-pos)); setScrub($("seek"), pos, ep.duration);
   const i = ep.lines.findIndex(l => pos>=l.start && pos<l.end);
   if(i!==nowIdx){
     const rows = $("transcript").querySelectorAll(".line");
@@ -154,7 +146,6 @@ function resumeEpisode(){
 const Marker = {
   save_moment({seconds=30, at, note="", pause}={}){
     seconds=num(seconds,30,5,300); note=str(note); pause = pause ?? !note;   /* no note yet: pause so you can say one */
-    if(rec.active) return clipRecording({seconds, note, at});
     if(!epOpened) return {message:NO_EPISODE};
     if(at===undefined) at=current();
     if(at===null) return {message:UNSEEN};
@@ -162,7 +153,7 @@ const Marker = {
     if(end-start<1) return {message:"Nothing to save yet. Play a little of the episode first."};
     const m = {id:nextId++, start, end, note, next:""}; moments.push(m); lastTouched=m.id; changed();
     if(pause) pauseEpisode();
-    return {message:`Saved ${fmt(start)} to ${fmt(end)}.` + (pause?" Paused.":"") + (note?" Your note is attached.":" Say what you think, then “go”."), moment:m};
+    return {message: note ? `Note created at ${fmt(end)}.` : `Saved ${fmt(start)} to ${fmt(end)}.` + (pause?" Paused. Say what you think, then “go”.":""), moment:m};
   },
   rewind({seconds=30}={}){
     if(rec.active) return {message:"MRKR can't rewind a live recording."};
@@ -181,7 +172,6 @@ const Marker = {
   add_note({text, at}={}){
     text=str(text);
     if(!text) return {message:"Say the note after “note”."};
-    if(rec.active) return noteRecording(text);
     if(!epOpened) return {message:NO_EPISODE};
     if(at===undefined) at=current();
     let m = moments.find(x=>x.id===lastTouched);
@@ -212,23 +202,7 @@ const Marker = {
     return {message:`${plural(rows.length,"episode")} of ${$("showTitle").textContent}, newest first.`,
       items: rows.slice(0,15).map((r,i)=>`${i+1}. ${r.dataset.name}${r.dataset.when?" ("+r.dataset.when+")":""}${r.dataset.about?": "+r.dataset.about:""}`)};
   },
-  start_recording({title=""}={}){ return startRecording(str(title,200)); },
-  stop_recording(){ return stopRecording(); },
-  get_recording(){
-    if(rec.active) return {message:"A recording is still running. Say “stop recording” first."};
-    const r = targetRecording(); if(!r) return {message:"There are no recordings yet."};
-    let total = 0; const lines = [];
-    for(const l of r.transcript){ const s=`[${fmt(l.start)}] ${l.text}`; total+=s.length; if(total>12000){ lines.push("(Transcript cut short.)"); break; } lines.push(s); }
-    const clips = [...r.clips].sort((a,b)=>a.start-b.start).map(c=>`${fmt(c.start)} to ${fmt(c.end)}: ${c.note || "no note"}`);
-    return {message:`Recording “${r.title}”: ${fmt(r.duration)} long, ${plural(r.clips.length,"clip")}, ${r.transcript.length?"transcript below":"no transcript"}.`,
-      items:["Clips:", ...(clips.length?clips:["None"]), "Transcript:", ...(lines.length?lines:["None"])]};
-  },
-  async save_episode_draft({title="", description="", show_notes=""}={}){
-    const r = targetRecording(); if(!r) return {message:"There's no recording to attach this draft to."};
-    r.draft = {title:str(title,200)||r.draft.title, description:str(description,4000)||r.draft.description, showNotes:str(show_notes,20000)||r.draft.showNotes};
-    await saveRec(r); openRecording(r.id);
-    return {message:`Episode draft saved to “${r.title}”. Review it before you publish.`};
-  }
+  review_notes(){ return this.list_moments(); }
 };
 window.Marker = Marker;
 
@@ -250,8 +224,6 @@ function handleCommand(raw, at){
   if(m = t.match(/^(?:recommend|suggest)(?: me)?(?: (?:a |an |some )?(?:podcasts?|shows?|episodes?|something))?(?: (?:about|on|for|like))?\s*(.*)$/)) return Marker.find_podcasts({query:m[1]});
   if(m = t.match(/^(?:find|search(?: for)?|show me|browse)(?: (?:podcasts?|shows?))?(?: (?:about|on))?\s+(.+?)(?: podcasts?| shows?)?$/)) return Marker.find_podcasts({query:m[1]});
   if(/^((which|what) episodes?\b.*|list (the )?episodes)$/.test(t)) return Marker.list_episodes();
-  if(/^start (a )?recording$/.test(t)) return Marker.start_recording();
-  if(/^stop (the )?recording$/.test(t)) return Marker.stop_recording();
   if(/^(play|resume|go|continue|keep going|unpause|play it)$/.test(t)) return Marker.resume_episode();
   if(/^(pause|stop|wait|hold on|pause it)$/.test(t)) return Marker.pause_episode();
   if(m = text.match(/^(?:play|put on|listen to|open)\s+(.+)$/i)) return Marker.play_podcast({query:m[1]});
@@ -269,11 +241,10 @@ function say(msg, items){
 /* Views */
 function showView(name){
   view = name;
-  ["podcasts","notes","record"].forEach(v=>$("view-"+v).hidden = v!==name);
+  ["podcasts","notes"].forEach(v=>$("view-"+v).hidden = v!==name);
   document.querySelectorAll(".tabs a").forEach(a=>{ if(a.dataset.view===name) a.setAttribute("aria-current","page"); else a.removeAttribute("aria-current"); });
   if(name==="podcasts") setSub(podSub);
   if(name==="notes") renderNotes();
-  if(name==="record" && !rec.active && !openRecId) closeRecording();
 }
 function setSub(s){
   podSub=s; $("browse").hidden=s!=="browse"; $("showView").hidden=s!=="show"; $("episodeView").hidden=s!=="episode";
@@ -282,7 +253,7 @@ function setSub(s){
 function route(){
   const h = location.hash.slice(1), m = h.match(/^spotify=([A-Za-z0-9]{22})$/);
   if(m){ if(ep.spotify!==m[1] || !epOpened) openSpotify(m[1]); else { podSub="episode"; showView("podcasts"); } return; }
-  showView(["notes","record"].includes(h) ? h : "podcasts");
+  showView(h==="notes" ? "notes" : "podcasts");
 }
 window.addEventListener("hashchange", route);
 function leaveEpisode(){
@@ -291,7 +262,7 @@ function leaveEpisode(){
 }
 
 /* Rendering: episode */
-function changed(){ store(); renderMoments(); renderMarks(); if(!$("exportBox").hidden) renderExport(); }
+function changed(){ store(); renderMoments(); renderMarks(); }
 function renderMarks(){
   const d = ep.duration, sorted = [...moments].sort((a,b)=>a.start-b.start);
   $("ranges").replaceChildren(...(d?moments:[]).map(m=>{ const r=el("div",{className:"range"}); r.style.left=(m.start/d*100)+"%"; r.style.width=((m.end-m.start)/d*100)+"%"; return r; }));
@@ -302,7 +273,7 @@ function renderMarks(){
 function renderEpisode(){
   const sp=!!ep.spotify;
   document.body.classList.toggle("spotify", sp);
-  $("spotifyBox").hidden=!sp; $("excerptOption").hidden=sp||!ep.lines.length;
+  $("spotifyBox").hidden=!sp;
   document.querySelector(".progress").hidden=$("pins").hidden=!ep.duration;
   $("epTitle").textContent = epName(); $("showName").textContent=ep.show||"";
   $("epTag").textContent = epOpened || ep.kind!=="sample" ? "Now playing" : "";
@@ -314,8 +285,7 @@ function renderEpisode(){
   $("epFacts").textContent = facts; $("epFacts").hidden = !facts;
   $("epAbout").hidden = !ep.description; $("epDesc").textContent = ep.description||"";
   if(ep.kind!=="apple") $("txStatus").textContent = "";
-  $("txBox").hidden = !ep.lines.length && ep.kind!=="apple";
-  $("dur").textContent=fmt(ep.duration); $("seek").max=Math.floor(ep.duration);
+  $("dur").textContent="-"+fmt(Math.max(0,(ep.duration||0)-pos)); $("seek").max=Math.floor(ep.duration);
   nowIdx=-2;
   if(ep.lines.length) $("transcript").replaceChildren(...ep.lines.map(l=>{
     const b=el("button",{className:"line",type:"button"}, el("span",{className:"t time",textContent:fmt(l.start)}), el("span",{}, el("span",{className:"s",textContent:l.text})));
@@ -344,6 +314,7 @@ const btn = (label,fn,cls="small") => el("button",{type:"button",className:cls,t
 const ICONS = {
   play:'<path d="M8 5.5v13l11-6.5z" fill="currentColor"/>',
   edit:'<path d="M4 20h4L19 9l-4-4L4 16z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
+  share:'<path d="M12 15V3M7.5 7.5 12 3l4.5 4.5M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>',
   trash:'<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>',
 };
 function iconBtn(name, label, fn){
@@ -364,44 +335,29 @@ function editNote(m, li){
   box.focus();
 }
 function renderMoments(){
-  $("count").textContent = plural(moments.length,"bookmark");
-  const list = [...moments].sort((a,b)=>a.start-b.start).map(m=>{
-    const said = ep.lines.length ? excerpt(m) : "";
-    return el("li",{className:"moment mark"+(m.id===lastTouched?" last":"")},
+  $("count").textContent = moments.length ? String(moments.length) : "";
+  const list = [...moments].sort((a,b)=>a.start-b.start).map(m=>
+    el("li",{className:"moment mark"+(m.id===lastTouched?" last":"")},
       el("button",{type:"button",className:"stamp time",textContent:fmt(m.start),onclick:()=>playFrom(m),title:"Play from here"}),
-      el("div",{className:"mark-body"},
-        el("p",{className:"note"+(m.note?"":" muted"),textContent:m.note||"No note yet. Say what you thought right after “save that”."}),
-        el("div",{className:"sub time",textContent:`${fmt(m.start)} to ${fmt(m.end)}${m.example?" · example":""}`}),
-        ...(said?[el("details",{}, el("summary",{textContent:"What was said"}), el("blockquote",{textContent:said}))]:[])),
+      el("p",{className:"note"+(m.note?"":" muted"),textContent:m.note||"No note"}),
       el("div",{className:"mark-actions"},
-        iconBtn("play","Play from here",()=>playFrom(m)),
         iconBtn("edit","Edit",e=>editNote(m, e.currentTarget.closest("li"))),
-        iconBtn("trash","Delete",()=>{ undo=m; moments=moments.filter(x=>x!==m); if(lastTouched===m.id) lastTouched=null; changed(); say("Bookmark deleted."); $("card").append(btn("Undo",()=>{ if(undo){ moments.push(undo); lastTouched=undo.id; undo=null; changed(); say("Bookmark restored."); }})); })));
-  });
-  $("moments").replaceChildren(...(list.length?list:[el("li",{className:"mark empty",textContent:"No bookmarks yet. Press the mic and say “save that” with what you think."})]));
+        iconBtn("trash","Delete",()=>{ undo=m; moments=moments.filter(x=>x!==m); if(lastTouched===m.id) lastTouched=null; changed(); say("Bookmark deleted."); $("card").append(btn("Undo",()=>{ if(undo){ moments.push(undo); lastTouched=undo.id; undo=null; changed(); say("Bookmark restored."); }})); }))));
+  $("moments").replaceChildren(...(list.length?list:[el("li",{className:"mark empty",textContent:"Hold the mic and say “save that” with what you think."})]));
   renderReview();
 }
-function renderExport(){
-  const out = [`# ${epName()}`, ...(ep.show?[`Show: ${ep.show}`]:[])]; if(ep.link) out.push(`Episode: ${ep.link}`);
-  [...moments].sort((a,b)=>a.start-b.start).forEach((m,i)=>{
-    out.push("",`## ${i+1}. ${fmt(m.start)} to ${fmt(m.end)}`, m.note || "_No note._");
-    if($("withExcerpts").checked && !ep.spotify && excerpt(m)) out.push("",`> ${excerpt(m)}`);
-  });
-  $("exportText").value=out.join("\n");
-}
-
 /* Opening episodes */
 function openEpisode(next, fallback, {quiet=false}={}){
   setPlaying(false); clipEnd=null; heardAt=null; dropPlayer(); ep=next;
   if(!next.spotify) pos=0;
   restore(fallback); renderEpisode(); renderMoments(); renderMarks(); if(next.spotify) pos=0; else setPos(next.sample?190:0);
-  $("loader").hidden=true; $("exportBox").hidden=true;
+
   if(quiet) return;
   epOpened=true; indexEpisode(); writeJSON("marker:last", ep.id);
   history.replaceState(null,"", next.spotify ? "#spotify="+next.spotify : "#podcasts");
   podSub="episode"; showView("podcasts"); window.scrollTo(0,0); renderDock();
 }
-function openSample(){ setPlaying(false); hasAudio=false; backTo="browse"; openEpisode(SAMPLE,EXAMPLES); say("Sample episode opened."); }
+function openSample(){ setPlaying(false); hasAudio=false; backTo="browse"; openEpisode(SAMPLE,EXAMPLES); }
 function openAppleEpisode(e){
   setPlaying(false); audio.pause(); hasAudio=false;
   openEpisode({id:e.id, kind:"apple", title:e.title, show:e.show, art:e.art, link:e.link, audioUrl:e.audioUrl, duration:e.duration||0, lines:[],
@@ -409,7 +365,7 @@ function openAppleEpisode(e){
   const mine = ep; loadTranscript(mine);
   audio.onloadedmetadata = ()=>{ if(ep===mine && isFinite(audio.duration) && audio.duration>0) setDuration(audio.duration); };
   audio.onerror = ()=>{ if(ep===mine) say("This episode's audio didn't load. Try another one, or open it in Apple Podcasts."); };
-  hasAudio=true; audio.src=e.audioUrl; say("Episode opened. Press Play, then say “save that” when something is worth keeping.");
+  hasAudio=true; audio.src=e.audioUrl;
 }
 function reopen(id, meta){
   if(meta.kind==="sample") return openSample();
@@ -458,6 +414,7 @@ async function showSpotifyPlayer(id){
     if(token!==openToken){ made.destroy(); return; }
     controller=made;
     if(pendingPlay){ pendingPlay=false; try{ made.play(); }catch(e){} }
+    if(pendingSeek!==null){ const s=pendingSeek; pendingSeek=null; try{ made.seek(Math.floor(s)); }catch(e){} }
     /* Read only: where the player is. */
     made.addListener("playback_update", e=>{
       const {position, duration, isPaused} = e.data || {};
@@ -497,7 +454,7 @@ async function fillSpotifyMeta(target){
     }
     if(ep!==target) return;
     for(const [k,v] of Object.entries(info)) if(v && !target[k]) target[k]=v;
-    renderEpisode(); if(target.duration && !$("dur").textContent.match(/[1-9]/)) setDuration(target.duration);
+    renderEpisode(); if(target.duration) setDuration(target.duration);
     if(epOpened) indexEpisode(); renderDock();
   }catch(e){}
 }
@@ -567,7 +524,7 @@ $("searchForm").onsubmit = async e => {
     const show = term.match(/open\.spotify\.com\/(?:intl-[A-Za-z-]+\/)?show\/([A-Za-z0-9]{22})/);
     if(show && spTok){ $("searchStatus").textContent=""; return openSpotifyShowById(show[1]); }
     const r = parseSpotifyLink(term); $("searchStatus").textContent = r.error || "";
-    if(r.id){ $("searchInput").value=""; backTo="browse"; openSpotify(r.id); say("Episode opened."); }
+    if(r.id){ $("searchInput").value=""; backTo="browse"; openSpotify(r.id); }
     return;
   }
   await searchCatalog(term);
@@ -749,7 +706,6 @@ function loadLibrary(){
     cached("genre-"+rt, 36e5, () => jsonp(`https://itunes.apple.com/search?media=podcast&entity=podcast&limit=15&term=${encodeURIComponent(rt)}`).then(d=>(d.results||[]).filter(r=>r.collectionId)))
       .then(list => fillRow(row, list.filter(s=>!seen.has(s.collectionName)).map(s=>showCard(s)), "Nothing to suggest yet.")).catch(() => row.remove());
   }
-  $("cats").replaceChildren(...GENRES.map(g => btn(g, () => { $("searchInput").value = g; searchCatalog(g, g); }, "chip")));
 }
 function loadSpotifyRow(){
   const row = libRow("row-spotify", "Your shows on Spotify"); $("rows").prepend(row);
@@ -803,7 +759,6 @@ async function sp(path, {method="GET", body}={}, retried=false){
 }
 function spLogout(){ spTok = null; writeJSON("mrkr:spToken", null); stopNowPlaying(); renderSpotifyStatus(); $("row-spotify")?.remove(); }
 function renderSpotifyStatus(){
-  $("spotifyConnect").hidden = !!spTok;
   $("spotifyStatus").replaceChildren(spTok ? el("div",{}, el("span",{className:"sub",textContent:"Spotify connected. "}), btn("Disconnect", spLogout)) : btn("Connect Spotify", spLogin));
   if(spTok) startNowPlaying();
 }
@@ -860,7 +815,6 @@ async function pollNowPlaying(){
     take);
 }
 document.addEventListener("visibilitychange", () => { if(!document.hidden && spTok) pollNowPlaying(); });
-$("spConnectBtn").onclick = spLogin;
 $("spSetupClose").onclick = () => { $("spotifySetup").hidden = true; };
 $("spSetupForm").onsubmit = e => {
   e.preventDefault(); const id = $("spClientId").value.trim();
@@ -875,12 +829,14 @@ function renderDock(){
   const artKey = rec.active ? "rec" : epOpened ? ep.art||epName() : "";
   if(artKey!==npArtKey){ npArtKey = artKey; $("npArt").replaceChildren(...(on ? [artEl(rec.active?"":ep.art, rec.active?"R":(ep.show||epName()), "")] : [])); }
   $("npTitle").textContent = rec.active ? rec.current.title : epOpened ? epName() : "Nothing playing";
-  $("npTime").textContent = rec.active ? "Recording · " + fmt(recElapsed()) : epOpened ? (current()===null && ep.spotify ? "Press play in Spotify" : ep.show || "") : "Press the mic and say “play” and a show";
+  $("npTime").textContent = rec.active ? "Recording · " + fmt(recElapsed()) : epOpened ? (current()===null && ep.spotify ? "Press play in Spotify" : ep.show || "") : "Hold the mic and say “play” and a show";
   const playingNow = isPlayingNow();
   setPlayIcon($("npPlay"), playingNow); setPlayIcon($("play"), playingNow);
   $("npPlay").disabled = $("npBack").disabled = $("npFwd").disabled = $("npSeek").disabled = !epOpened || rec.active;
-  setScrub($("npSeek"), epOpened && current()!==null ? pos : 0, epOpened ? ep.duration : 0);
-  if(ep.spotify && known){ $("pos").textContent = fmt(pos); setScrub($("seek"), pos, ep.duration); }
+  const at = epOpened && current()!==null ? pos : 0, len = epOpened ? ep.duration||0 : 0;
+  setScrub($("npSeek"), at, len);
+  $("npPos").textContent = epOpened ? fmt(at) : ""; $("npLeft").textContent = epOpened ? "-" + fmt(Math.max(0, len-at)) : "";
+  if(ep.spotify && known){ $("pos").textContent = fmt(pos); $("dur").textContent = "-" + fmt(Math.max(0,(ep.duration||0)-pos)); setScrub($("seek"), pos, ep.duration); }
 }
 $("npSeek").oninput = e => { seekTo(+e.target.value); };
 $("npPlay").onclick = () => { isPlayingNow() ? Marker.pause_episode() : Marker.resume_episode(); renderDock(); };
@@ -889,23 +845,48 @@ $("npFwd").onclick = () => { const r = Marker.skip_forward({seconds:30}); if(!/^
 
 /* Speak: the browser listens for one phrase. With VoiceOS, its voice key does this instead. */
 let micOn = false, micRec = null;
-$("micBtn").onclick = () => {
-  if(micRec){ try{ micRec.stop(); }catch(e){} return; }
-  if(!SR){ say("This browser can't listen. Use your VoiceOS key, or “Type instead”."); return; }
-  if(rec.active){ say("The recording is using the microphone. Use your VoiceOS key instead."); return; }
-  const at = rec.active ? recElapsed() : current();
-  const s = new SR(); micRec = s; micOn = true; s.lang = navigator.language || "en-US"; s.interimResults = true; s.continuous = false;
+/* Hold to talk: the episode pauses while you hold the mic. Let go and MRKR does what you said,
+   quietly, then carries on playing. It only speaks up for a new note or a problem. */
+const QUIET = /^(Moved back|Skipped ahead|Playing|Paused|Opening|Showing|Note added)/;
+async function runSpoken(text, at){
+  heardAt = at;
+  const r = await handleCommand(text, at); heardAt = null;
+  if(r.items) say(r.message, r.items);
+  else if(r.moment) say(r.moment.note ? "Note created" : "Bookmarked");
+  else if(QUIET.test(r.message)) $("card").replaceChildren();
+  else say(r.message);
+  return r;
+}
+function micStart(){
+  if(micRec) return;
+  if(!SR){ say("This browser can't listen. Use your VoiceOS key."); return; }
+  const wasPlaying = epOpened && isPlayingNow(), at = epOpened ? current() : null;
+  if(wasPlaying) pauseEpisode();
+  const s = new SR(); micRec = s; micOn = true; s.lang = navigator.language || "en-US"; s.interimResults = true; s.continuous = true;
   let heard = "";
-  s.onresult = e => { let interim = ""; for(let i=e.resultIndex;i<e.results.length;i++){ const r=e.results[i]; if(r.isFinal) heard += r[0].transcript; else interim += r[0].transcript; }
-    const shown = (heard+" "+interim).trim(); say(shown ? "“"+shown+"”" : "Listening…"); };
+  s.onresult = e => { let interim = ""; for(let i=e.resultIndex;i<e.results.length;i++){ const r=e.results[i]; if(r.isFinal) heard += " " + r[0].transcript; else interim += r[0].transcript; }
+    const shown = (heard+" "+interim).trim(); if(shown) say("“"+shown+"”"); };
   s.onerror = e => { if(e.error==="not-allowed" || e.error==="service-not-allowed") say("MRKR needs microphone permission to listen."); };
-  s.onend = () => {
-    micRec = null; micOn = false; $("micBtn").classList.remove("on"); $("micBtn").setAttribute("aria-pressed","false"); $("micBtn").setAttribute("aria-label","Speak a note or command");
-    const text = heard.trim(); if(text){ heardAt = at; send(text); } else renderDock();
+  s.onend = async () => {
+    micRec = null; micOn = false; $("micBtn").classList.remove("on"); $("micBtn").setAttribute("aria-pressed","false");
+    const text = heard.trim(), t = text.toLowerCase();
+    if(text) await runSpoken(text, at); else $("card").replaceChildren();
+    const keepsState = /^(pause|stop|wait|hold on|pause it)\b/.test(t) || /^(play|put on|listen to|open)\s+\S/.test(t);
+    if(wasPlaying && !keepsState && !isPlayingNow()) resumeEpisode();
+    renderDock();
   };
-  $("micBtn").classList.add("on"); $("micBtn").setAttribute("aria-pressed","true"); $("micBtn").setAttribute("aria-label","Stop listening"); say("Listening…");
+  $("micBtn").classList.add("on"); $("micBtn").setAttribute("aria-pressed","true"); say("Listening…");
   try{ s.start(); }catch(err){ s.onend(); }
-};
+}
+function micStop(){ if(micRec){ try{ micRec.stop(); }catch(e){} } }
+{
+  const m = $("micBtn");
+  m.onpointerdown = e => { e.preventDefault(); try{ m.setPointerCapture(e.pointerId); }catch(err){} micStart(); };
+  m.onpointerup = m.onpointercancel = () => micStop();
+  m.onkeydown = e => { if((e.key===" "||e.key==="Enter") && !e.repeat){ e.preventDefault(); micStart(); } };
+  m.onkeyup = e => { if(e.key===" "||e.key==="Enter") micStop(); };
+  m.oncontextmenu = e => e.preventDefault();
+}
 
 /* Publisher transcripts: the podcast:transcript tag in the show's own feed. */
 let bridgeOn = false;
@@ -955,7 +936,7 @@ async function loadTranscript(target){
   }
 }
 
-/* Loading a person's own episode */
+/* Timed transcripts in WebVTT or SRT. */
 function parseTranscript(src){
   const sec = s => s.replace(",",".").split(":").reduce((a,p)=>a*60+parseFloat(p),0);
   return src.replace(/\r/g,"").split(/\n\n+/).map(block=>{
@@ -965,17 +946,6 @@ function parseTranscript(src){
     return text && isFinite(a) && isFinite(b) ? {start:a,end:b,text} : null;
   }).filter(Boolean);
 }
-$("openEpisode").onclick = async ()=>{
-  const a=$("audioFile").files[0], tf=$("transcriptFile").files[0], err=$("loadError"); err.textContent="";
-  if(!a){ err.textContent="Choose an audio file first."; return; }
-  const lines = tf ? parseTranscript(await tf.text()) : [];
-  if(tf && !lines.length){ err.textContent="No timed lines found. Check that the transcript is .vtt or .srt."; return; }
-  setPlaying(false); if(audio.src.startsWith("blob:")) URL.revokeObjectURL(audio.src);
-  audio.onloadedmetadata=()=>{ if(!isFinite(audio.duration)){ err.textContent="Couldn't read this file's length. Try an MP3."; return; }
-    hasAudio=true; backTo="browse"; openEpisode({id:a.name+":"+a.size, kind:"file", title:a.name.replace(/\.[^.]+$/,""), show:"Your episode", duration:audio.duration, lines, sample:false, link:""}, []); say("Episode loaded."); };
-  audio.onerror=()=>{ err.textContent="This browser can't play that file. Try an MP3."; };
-  hasAudio=false; audio.src=URL.createObjectURL(a);
-};
 
 /* Notes */
 function gatherNotes(){
@@ -984,181 +954,52 @@ function gatherNotes(){
     const items = readJSON("marker:"+id,{}).moments || [];
     if(items.length) groups.push({id, meta, kind:meta.kind, title:meta.title, sub:meta.show, art:meta.art, updated:meta.updated, link:meta.link, items});
   }
-  for(const r of recordings) if(r.clips.length) groups.push({id:r.id, kind:"recording", title:r.title, sub:"", updated:Date.parse(r.created), items:r.clips});
   return groups.sort((a,b)=>b.updated-a.updated);
 }
 function renderNotes(){
   const q = $("noteSearch").value.trim().toLowerCase();
   const groups = gatherNotes().map(g=>({...g, items:g.items.filter(i=>!q || [g.title,g.sub,i.note].join(" ").toLowerCase().includes(q))})).filter(g=>g.items.length);
   $("allNotes").replaceChildren(...(groups.length ? groups.map(g=>{
-    const open = g.kind==="recording" ? btn("Open",()=>{ location.hash="#record"; openRecording(g.id); }) : g.kind==="file" ? el("span",{className:"tag",textContent:"Load the file to play"}) : btn("Open",()=>{ backTo="browse"; reopen(g.id,g.meta); });
-    return el("article",{className:"panel note-group"},
-      el("div",{className:"group-head"}, artEl(g.art, g.title, "thumb"), el("div",{}, el("h3",{textContent:g.title}), el("div",{className:"sub",textContent:[g.sub, KIND[g.kind]].filter(Boolean).join(", ")})), open),
-      ...[...g.items].sort((a,b)=>a.start-b.start).map(i=>el("div",{className:"note-row"},
-        el("span",{className:"stamp time",textContent:fmt(i.start)}),
-        el("div",{textContent:i.note||"No note"}))));
-  }) : [el("p",{className:"empty",textContent: q ? "No notes match that search." : "No notes yet. Save a moment in an episode or clip part of a recording."})]));
+    const title = el("button",{type:"button",className:"marquee",title:g.title}, el("span",{textContent:g.title}));
+    title.onclick = () => openFromNotes(g);
+    title.onmouseenter = title.onfocus = () => { const shift=title.scrollWidth-title.clientWidth; if(shift>4){ title.style.setProperty("--shift", shift+"px"); title.style.setProperty("--dur", Math.max(3, shift/40)+"s"); title.classList.add("rolling"); } };
+    title.onmouseleave = title.onblur = () => title.classList.remove("rolling");
+    return el("article",{className:"note-group"},
+      el("div",{className:"group-head"}, artEl(g.art, g.title, "thumb"),
+        el("div",{className:"group-text"}, title, el("div",{className:"sub",textContent:g.sub||""})),
+        iconBtn("share","Share notes",()=>shareNotes(g))),
+      el("ol",{className:"marks-list"}, ...[...g.items].sort((a,b)=>a.start-b.start).map(i=>{
+        const stamp = el("button",{type:"button",className:"stamp time",textContent:fmt(i.start),title:"Play from here"});
+        stamp.onclick = () => openFromNotes(g, i.start);
+        return el("li",{className:"mark"}, stamp, el("p",{className:"note"+(i.note?"":" muted"),textContent:i.note||"No note"}));
+      })));
+  }) : [el("p",{className:"empty",textContent: q ? "No notes match that search." : "No notes yet. Bookmark a moment in an episode."})]));
 }
-function notesMarkdown(){
-  return gatherNotes().map(g=>[`# ${g.title}`, ...(g.sub?[`Show: ${g.sub}`]:[]), ...(g.link?[`Link: ${g.link}`]:[]),
-    ...[...g.items].sort((a,b)=>a.start-b.start).flatMap(i=>["",`## ${fmt(i.start)} to ${fmt(i.end)}`, i.note||"_No note._"])].join("\n")).join("\n\n");
+/* Open the episode a note came from, at that note if given. */
+function openFromNotes(g, at){
+  backTo = "browse"; reopen(g.id, g.meta);
+  if(at!==undefined && !ep.spotify){ setPos(at); }
+  else if(at!==undefined) pendingSeek = at;
 }
+function notesMarkdown(g){
+  return [`# ${g.title}`, ...(g.sub?[`Podcast: ${g.sub}`]:[]), ...(g.link?[`Link: ${g.link}`]:[]),
+    ...[...g.items].sort((a,b)=>a.start-b.start).flatMap(i=>["",`## ${fmt(i.start)}`, i.note||"_No note._"])].join("\n") + "\n";
+}
+const fileName = s => (s||"notes").replace(/[\\/:*?"<>|]+/g,"").replace(/\s+/g," ").trim().slice(0,120) || "notes";
 $("noteSearch").oninput = renderNotes;
-$("exportAllBtn").onclick = () => { $("allExportBox").hidden=false; $("allExport").value = notesMarkdown() || "No notes yet."; $("copyAllMsg").textContent=""; };
-$("copyAll").onclick = () => copyText($("allExport"), $("copyAllMsg"));
+async function shareNotes(g){
+  const text = notesMarkdown(g), name = fileName([g.sub, g.title].filter(Boolean).join(" - ")) + ".md";
+  const file = new File([text], name, {type:"text/markdown"});
+  try{ if(navigator.canShare?.({files:[file]})){ await navigator.share({files:[file], title:g.title}); return; } }catch(e){ if(e.name==="AbortError") return; }
+  const a = el("a",{href:URL.createObjectURL(file), download:name}); document.body.append(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 4000); say(`Saved ${name}`);
+}
 async function copyText(area, msg){
   try{ await navigator.clipboard.writeText(area.value); msg.textContent="Copied."; }
   catch(e){ area.select(); msg.textContent="Press Ctrl+C or Command+C to copy the selected text."; }
 }
 
-/* Record: the browser records. VoiceOS can start, stop, clip and draft through the tools above. */
-const recElapsed = () => rec.active ? (performance.now()-rec.startedAt)/1000 : 0;
-const targetRecording = () => recordings.find(x=>x.id===openRecId) || recordings[0] || null;
-async function startRecording(title=""){
-  if(rec.active) return {message:"Already recording."};
-  if(!$("consent").checked){ location.hash="#record"; return {message:"Tick the box confirming everyone agreed to be recorded, then start again."}; }
-  if(!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return {message:"This browser can't record audio here."};
-  let stream;
-  try{ stream = await navigator.mediaDevices.getUserMedia({audio:true}); }
-  catch(e){ return {message:"MRKR couldn't use the microphone. Check the browser's microphone permission."}; }
-  const mime = ["audio/webm;codecs=opus","audio/webm","audio/mp4"].find(t=>MediaRecorder.isTypeSupported(t)) || "";
-  const recorder = new MediaRecorder(stream, mime ? {mimeType:mime} : {});
-  const name = title || $("recTitle").value.trim() || "Conversation, " + new Date().toLocaleString(undefined,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
-  rec = {active:true, stream, recorder, chunks:[], startedAt:performance.now(), speech:null,
-    current:{id:"rec-"+Date.now(), title:name, created:new Date().toISOString(), duration:0, transcript:[], clips:[], nextClip:1, lastClip:null, draft:{title:"",description:"",showNotes:""}, mime:recorder.mimeType||mime||"audio/webm"}};
-  recorder.ondataavailable = e => { if(e.data.size) rec.chunks.push(e.data); };
-  recorder.start(1000);
-  if($("transcribe").checked) startSpeech();
-  recTimer = setInterval(()=>{ renderRecLive(); renderDock(); }, 500);
-  closeRecording(); renderRecControls(); renderRecLive(); renderLive();
-  return {message:"Recording. Say “save that” or press Clip to keep a moment."};
-}
-async function stopRecording(){
-  if(!rec.active) return {message:"Nothing is recording."};
-  const r = rec, item = r.current; item.duration = recElapsed(); r.active = false;
-  clearInterval(recTimer); stopSpeech(r);
-  const stopped = new Promise(res => r.recorder.onstop = res); r.recorder.stop(); await stopped;
-  r.stream.getTracks().forEach(t=>t.stop());
-  item.blob = new Blob(r.chunks, {type:item.mime});
-  rec = {active:false}; recordings.unshift(item);
-  renderRecControls(); renderRecordings(); renderDock(); await saveRec(item); openRecording(item.id);
-  return {message:`Saved a ${fmt(item.duration)} recording with ${plural(item.clips.length,"clip")}.`};
-}
-function startSpeech(){
-  if(!SR){ $("recStatus").textContent="This browser has no live transcript. The recording still works."; return; }
-  const s = new SR(); s.continuous = true; s.interimResults = true; s.lang = navigator.language || "en-US";
-  let segStart = null;
-  s.onresult = e => {
-    let interim = "";
-    for(let i=e.resultIndex;i<e.results.length;i++){
-      const r = e.results[i]; if(segStart===null) segStart = recElapsed();
-      if(r.isFinal){ const text=r[0].transcript.trim(); if(text) rec.current.transcript.push({start:segStart, end:recElapsed(), text}); segStart=null; }
-      else interim += r[0].transcript;
-    }
-    renderLive(interim);
-  };
-  s.onerror = e => { if(e.error==="not-allowed"||e.error==="service-not-allowed"){ rec.speech=null; $("recStatus").textContent="The live transcript is blocked in this browser. The recording still works."; } };
-  s.onend = () => { if(rec.active && rec.speech===s) try{ s.start(); }catch(err){} };
-  rec.speech = s; try{ s.start(); }catch(err){}
-}
-function stopSpeech(r){ const s=r.speech; r.speech=null; try{ s?.stop(); }catch(e){} }
-function clipRecording({seconds=45, note="", at}={}){
-  const c = rec.current, end = Math.max(0, at===undefined||at===null ? recElapsed() : at);
-  const clip = {id:c.nextClip++, start:Math.max(0,end-seconds), end, note, next:""};
-  if(end-clip.start<1) return {message:"Nothing to clip yet. Record a little first."};
-  c.clips.push(clip); c.lastClip = clip.id; renderRecLive();
-  return {message:`Clipped ${fmt(clip.start)} to ${fmt(end)} of the recording.` + (note?" Your note is attached.":" Say “note” and why it mattered."), moment:clip};
-}
-function noteRecording(text){
-  let c = rec.current.clips.find(x=>x.id===rec.current.lastClip);
-  if(!c){ const r=clipRecording({}); if(!r.moment) return {message:"Your note wasn't saved. "+r.message}; c=r.moment; }
-  c.note = c.note ? c.note+" "+text : text; renderRecLive();
-  return {message:`Note added to the clip at ${fmt(c.start)}: ${text}`};
-}
-function renderRecControls(){
-  const on = rec.active;
-  $("recBtn").textContent = on ? "Stop recording" : "Start recording"; $("recBtn").classList.toggle("stop", on);
-  $("clipBtn").disabled = !on; $("recTime").hidden = !on; $("liveBox").hidden = !on; $("recDot").hidden = !on;
-  ["consent","transcribe","recTitle"].forEach(id=>$(id).disabled=on);
-  if(!on) $("recStatus").textContent = "";
-}
-function renderRecLive(){
-  if(!rec.active) return;
-  $("recTime").textContent = fmt(recElapsed());
-  const c = rec.current;
-  $("liveClips").textContent = c.clips.length ? `${plural(c.clips.length,"clip")} so far: ` + c.clips.map(x=>fmt(x.start)+(x.note?" ("+x.note+")":"")).join("; ") : "No clips yet. Press Clip or say “save that”.";
-}
-function renderLive(interim=""){
-  const lines = rec.current.transcript.slice(-8).map(l=>el("p",{}, el("span",{className:"t time",textContent:fmt(l.start)}), l.text));
-  if(interim) lines.push(el("p",{className:"interim",textContent:interim}));
-  $("liveTranscript").replaceChildren(...(lines.length ? lines : [el("p",{className:"sub",textContent: rec.speech ? "Listening…" : "No live transcript."})]));
-}
-function renderRecordings(){
-  $("recList").replaceChildren(...(recordings.length ? recordings.map(r=>{
-    const b = el("button",{type:"button",className:"rec-row"}, el("strong",{textContent:r.title}),
-      el("span",{className:"sub time",textContent:`${new Date(r.created).toLocaleDateString()}, ${fmt(r.duration)}, ${plural(r.clips.length,"clip")}`}));
-    b.onclick = () => openRecording(r.id); return b;
-  }) : [el("p",{className:"empty",textContent:"No recordings yet."})]));
-}
-function closeRecording(){
-  openRecId = null; $("recHome").hidden = false; $("recDetail").hidden = true; $("recAudio").pause?.();
-}
-function openRecording(id){
-  const r = recordings.find(x=>x.id===id); if(!r) return;
-  openRecId = id; if(location.hash!=="#record") history.replaceState(null,"","#record");
-  showView("record"); $("recHome").hidden = true; $("recDetail").hidden = false;
-  if(recUrl) URL.revokeObjectURL(recUrl);
-  recUrl = r.blob ? URL.createObjectURL(r.blob) : null;
-  $("recAudio").src = recUrl || "";
-  const dl = $("recDownload"); dl.hidden = !recUrl;
-  if(recUrl){ dl.href = recUrl; dl.download = (r.title.replace(/[^\w -]+/g,"").trim() || "recording") + (r.mime.includes("mp4") ? ".m4a" : ".webm"); }
-  $("recName").value = r.title; $("draftMsg").textContent = "";
-  $("draftTitle").value = r.draft.title; $("draftDesc").value = r.draft.description; $("draftNotes").value = r.draft.showNotes;
-  renderRecDetail(r); window.scrollTo(0,0);
-}
-function renderRecDetail(r){
-  const player = $("recAudio");
-  $("recTranscript").replaceChildren(...(r.transcript.length ? r.transcript.map(l=>{
-    const b = el("button",{type:"button",className:"line"}, el("span",{className:"t time",textContent:fmt(l.start)}), el("span",{textContent:l.text}));
-    b.onclick = () => { recClipEnd=null; player.currentTime = l.start; }; return b;
-  }) : [el("p",{className:"empty",textContent:"No transcript for this recording."})]));
-  const textOf = c => r.transcript.filter(l=>l.end>c.start && l.start<c.end).map(l=>l.text).join(" ");
-  $("recClips").replaceChildren(...(r.clips.length ? [...r.clips].sort((a,b)=>a.start-b.start).map(c=>{
-    const note = el("textarea",{id:"clipnote"+c.id, value:c.note, rows:2, placeholder:"Why it mattered"});
-    note.oninput = () => { c.note = note.value; saveSoon(r); };
-    const move = (key,d) => { if(key==="start") c.start=clamp(c.start+d,0,Math.max(0,c.end-2)); else c.end=clamp(c.end+d,c.start+2,r.duration||c.end+d); saveRec(r); renderRecDetail(r); };
-    return el("article",{className:"clip"},
-      el("div",{className:"moment-head"}, el("span",{className:"stamp time",textContent:`${fmt(c.start)} to ${fmt(c.end)}`}),
-        el("div",{className:"row"}, btn("Play clip",()=>{ player.currentTime=c.start; recClipEnd=c.end; player.play().catch(()=>{}); }),
-          btn("Delete",()=>{ r.clips = r.clips.filter(x=>x!==c); saveRec(r); renderRecDetail(r); }))),
-      ...(textOf(c)?[el("blockquote",{textContent:textOf(c)})]:[]),
-      el("label",{htmlFor:note.id,textContent:"Why it mattered"}), note,
-      el("div",{className:"trim"}, el("span",{},"Start",btn("−5s",()=>move("start",-5)),btn("+5s",()=>move("start",5))), el("span",{},"End",btn("−5s",()=>move("end",-5)),btn("+5s",()=>move("end",5)))));
-  }) : [el("p",{className:"empty",textContent:"No clips. Next time, press Clip or say “save that” while recording."})]));
-}
-$("recAudio").addEventListener("timeupdate", () => { const p=$("recAudio"); if(recClipEnd!==null && p.currentTime>=recClipEnd){ recClipEnd=null; p.pause(); } });
-$("recBtn").onclick = async () => { const r = rec.active ? await stopRecording() : await startRecording(); $("recStatus").textContent = r.message; say(r.message); };
-$("clipBtn").onclick = () => say(Marker.save_moment().message);
-$("recBackBtn").onclick = closeRecording;
-$("recName").oninput = () => { const r=targetRecording(); if(!r) return; r.title = $("recName").value.trim() || r.title; saveSoon(r); renderRecordings(); };
-[["draftTitle","title"],["draftDesc","description"],["draftNotes","showNotes"]].forEach(([id,key])=>{ $(id).oninput = () => { const r=targetRecording(); if(r){ r.draft[key]=$(id).value; saveSoon(r); } }; });
-$("draftFill").onclick = () => {
-  const r = targetRecording(); if(!r) return;
-  const clips = [...r.clips].sort((a,b)=>a.start-b.start);
-  const line = c => c.note || r.transcript.find(l=>l.end>c.start && l.start<c.end)?.text || "Clip";
-  const fill = {title:r.title, description:clips.find(c=>c.note)?.note || r.transcript[0]?.text || "",
-    showNotes:[clips.length?"In this episode:":"", ...clips.map(c=>`${fmt(c.start)} ${line(c)}`), "", `Recorded ${new Date(r.created).toLocaleDateString()}.`].join("\n").trim()};
-  [["draftTitle","title"],["draftDesc","description"],["draftNotes","showNotes"]].forEach(([id,key])=>{ if(!$(id).value.trim()){ $(id).value=fill[key]; r.draft[key]=fill[key]; } });
-  saveRec(r); $("draftMsg").textContent = "Filled the empty fields.";
-};
-$("draftCopy").onclick = () => { const area = el("textarea",{value:[$("draftTitle").value, "", $("draftDesc").value, "", $("draftNotes").value].join("\n").trim()}); copyText(area, $("draftMsg")); };
-$("recDelete").onclick = async e => {
-  const b = e.currentTarget, r = targetRecording(); if(!r) return;
-  if(b.dataset.armed!=="1"){ b.dataset.armed="1"; b.textContent="Press again to delete"; setTimeout(()=>{ b.dataset.armed=""; b.textContent="Delete recording"; },4000); return; }
-  b.dataset.armed=""; b.textContent="Delete recording";
-  recordings = recordings.filter(x=>x!==r); await DB.del(r.id).catch(()=>{}); closeRecording(); renderRecordings(); say("Recording deleted.");
-};
-window.addEventListener("beforeunload", e => { if(rec.active){ e.preventDefault(); e.returnValue=""; } });
+const recElapsed = () => 0;   /* recording was removed; kept so shared code stays simple */
 
 /* Wiring */
 $("play").onclick=()=>{ clipEnd=null; const r = isPlayingNow() ? Marker.pause_episode() : Marker.resume_episode(); if(!/^(Playing|Paused)/.test(r.message)) say(r.message); renderDock(); };
@@ -1166,19 +1007,14 @@ $("back").onclick=()=>$("npBack").click();
 $("fwd").onclick=()=>$("npFwd").click();
 $("seek").oninput=e=>{ seekTo(+e.target.value); };
 $("saveBtn").onclick=()=>say(Marker.save_moment().message);
-$("loadBtn").onclick=()=>{ $("loader").hidden=!$("loader").hidden; };
-$("sampleBtn").onclick=openSample;
 $("backBtn").onclick=leaveEpisode;
 $("showBackBtn").onclick=()=>setSub("browse");
-$("exportBtn").onclick=()=>{ $("exportBox").hidden=false; $("copyMsg").textContent=""; renderExport(); window.scrollTo(0,0); };
-$("closeExport").onclick=()=>$("exportBox").hidden=true;
-$("withExcerpts").onchange=renderExport;
-$("copyBtn").onclick=()=>copyText($("exportText"), $("copyMsg"));
 async function send(text){ if(!text.trim()) return; const at = heardAt ?? (rec.active ? recElapsed() : current()); heardAt=null; const r = await handleCommand(text, at); say(r.message, r.items); renderDock(); }
 
+document.addEventListener("keyup",e=>{ if(e.key==="m") micStop(); });
 document.addEventListener("keydown",e=>{
   if(e.target.closest("input,textarea,button,a") || e.metaKey||e.ctrlKey||e.altKey) return;
-  if(e.key==="m"){ e.preventDefault(); $("micBtn").click(); return; }   /* m: speak */
+  if(e.key==="m"){ e.preventDefault(); if(!e.repeat) micStart(); return; }   /* hold m to speak */
   if(view!=="podcasts" || podSub!=="episode") return;
   if(e.code==="Space"){ e.preventDefault(); $("play").click(); } else if(e.key.toLowerCase()==="s") $("saveBtn").click();
 });
@@ -1191,12 +1027,6 @@ spFinishLogin().then(() => { renderSpotifyStatus(); if(spTok) loadSpotifyRow(); 
   const h = location.hash.slice(1), last = readJSON("marker:last", null), meta = last && readJSON("marker:index",{})[last];
   if((h==="" || h==="podcasts") && meta && meta.kind!=="file") reopen(last, meta); else route();
 }
-DB.all().then(list => {
-  recordings = (list||[]).map(r=>({transcript:[], clips:[], draft:{title:"",description:"",showNotes:""}, nextClip:1, ...r})).sort((a,b)=>b.created.localeCompare(a.created));
-  renderRecordings(); if(view==="notes") renderNotes();
-}).catch(()=>{ renderRecordings(); });
-renderRecordings();
-
 /* VoiceOS connection: MRKR's local server passes VoiceOS commands to this tab.
    Works when the page is served by that server, or from the public site (https) on the same computer. */
 function setVoiceStatus(on){

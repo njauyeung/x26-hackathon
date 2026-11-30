@@ -267,3 +267,41 @@ blockquote{margin:6px 0 0;color:var(--muted);border-left:2px solid var(--line);p
 
 /* Cover art keeps its size inside flex rows. */
 #epArt,.np-art,#showArt{flex:none;display:block;line-height:0}
+
+/* ---- Round 2: simpler home, quieter bookmarks, notes with share ---- */
+.search-top{position:relative;display:flex;align-items:center;margin:0 0 6px}
+.search-top .ic{position:absolute;left:16px;width:20px;height:20px;color:var(--muted);pointer-events:none}
+.search-top input{padding-left:46px}
+/* Home sections: a grid that shows one row, like a shelf */
+.strip{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));grid-template-rows:auto;grid-auto-rows:0;row-gap:0;column-gap:6px;overflow:hidden;scroll-snap-type:none;padding-bottom:0}
+.strip .card{flex:none}
+.strip .empty{grid-column:1/-1}
+.card{container-type:inline-size}
+.card::after{top:calc(100cqw - 64px);right:18px}
+/* Mic: white, red while held */
+.mic-btn{background:var(--ink);color:var(--bg);touch-action:none;user-select:none;-webkit-user-select:none}
+/* Player bar times at both ends */
+.np-bar{display:flex;align-items:center;gap:8px;width:100%}
+.np-bar .time{font-size:.72rem;color:var(--muted);min-width:40px}
+#npPos{text-align:right}
+/* Bookmarks, like "About this episode" */
+.marks-block summary .count{color:var(--muted);font-weight:600;font-size:.9rem;margin-left:6px}
+.marks-list{counter-reset:none;margin-top:8px}
+.mark{grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;padding:8px 10px;counter-increment:none}
+.mark::before{content:none}
+.mark .note{margin:0;font-size:.95rem}
+.mark-actions{opacity:0}
+@media (hover:none){.mark-actions{opacity:1}}
+/* Notes page */
+.note-group{padding:14px 0;border-top:1px solid var(--line);margin:0}
+.note-group:first-child{border-top:0}
+.group-head{display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:14px;align-items:center;margin-bottom:4px}
+.group-text .sub{font-size:.82rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.marquee{display:block;max-width:max(33%,200px);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;border:0;border-radius:0;padding:0;background:none;color:var(--ink);font-weight:700;font-size:1rem;text-align:left}
+.marquee:hover{transform:none;text-decoration:underline}
+.marquee.rolling{text-overflow:clip}
+.marquee.rolling span{display:inline-block;animation:roll var(--dur,4s) linear .4s infinite alternate}
+@keyframes roll{to{transform:translateX(calc(-1 * var(--shift,0px)))}}
+.note-group .marks-list{margin:4px 0 0 52px}
+.note-group .mark{grid-template-columns:auto minmax(0,1fr)}
+@media (max-width:600px){.note-group .marks-list{margin-left:0}}

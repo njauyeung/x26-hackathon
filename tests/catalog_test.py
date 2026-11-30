@@ -113,17 +113,13 @@ with sync_playwright() as p:
     # Library: chart and categories as rows of cards; no separate link box.
     page.wait_for_selector("#row-top .card")
     assert "Chart Show" in page.inner_text("#row-top")
-    assert page.locator("#rows .lib-row").count() == 1 and page.locator("#cats button").count() == 12
-    page.get_by_role("button", name="Business").click()
-    page.wait_for_selector("#shows .card")
-    assert "Business show 0" in page.inner_text("#shows")
-    page.click("#clearSearch")
+    assert page.locator("#rows .lib-row").count() == 1 and page.locator("#cats").count() == 0
     assert page.locator("#spotifyLink").count() == 0
-    assert page.is_visible("#spotifyConnect")
+    assert page.locator("#spotifyConnect").count() == 0  # no Connect Spotify on the page
     assert page.inner_text("#npTitle") == "Nothing playing" and page.is_disabled("#npPlay")
 
     # Connect: setup first, then PKCE sign-in.
-    page.click("#spConnectBtn")
+    page.evaluate("spLogin()")
     assert page.is_visible("#spotifySetup") and page.inner_text("#spRedirect") == APP
     page.fill("#spClientId", "nope")
     page.press("#spClientId", "Enter")
@@ -137,7 +133,6 @@ with sync_playwright() as p:
     assert body["grant_type"] == ["authorization_code"] and body["code"] == ["the-code"] and len(body["code_verifier"][0]) >= 43
     assert "code=" not in page.url
     assert "Spotify connected" in page.inner_text("#card")
-    assert not page.is_visible("#spotifyConnect")
 
     # Now playing on your Spotify.
     page.wait_for_selector("#nowPlaying:not([hidden])")
@@ -152,7 +147,7 @@ with sync_playwright() as p:
 
     # Typing a note: saved at the moment typing started, without pausing.
     page.evaluate("t => send(t)", "great point about pricing")
-    assert "Saved 12:" in page.inner_text("#card") and "Paused" not in page.inner_text("#card")
+    assert "Note created at 12:" in page.inner_text("#card") and "Paused" not in page.inner_text("#card")
     assert "Great point about pricing" in page.inner_text(".moment .note")
     assert state["calls"] == []
 
@@ -190,8 +185,8 @@ with sync_playwright() as p:
     # Disconnect.
     page.click("#backBtn")
     page.click("#showBackBtn")
-    page.locator("#spotifyStatus button").click()
-    assert page.is_visible("#spotifyConnect") and page.locator("#row-spotify").count() == 0
+    page.evaluate("spLogout()")
+    assert page.locator("#row-spotify").count() == 0
 
     # Phone width: dock and library don't scroll sideways.
     page.set_viewport_size({"width": 375, "height": 800})
