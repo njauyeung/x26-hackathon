@@ -38,9 +38,7 @@ with sync_playwright() as p:
     assert not any("spotify.com" in u for u in requested), "No Spotify contact before a link is opened"
 
     def command(text):
-        page.evaluate("document.getElementById('typeBox').open = true")
-        page.fill("#cmd", text)
-        page.press("#cmd", "Enter")
+        page.evaluate("t => send(t)", text)   # same path as speaking
         return page.inner_text("#card")
 
     def open_link(link):

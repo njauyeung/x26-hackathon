@@ -103,9 +103,7 @@ with sync_playwright() as p:
     page.goto(APP)
 
     def command(text):
-        page.evaluate("document.getElementById('typeBox').open = true")
-        page.fill("#cmd", text)
-        page.press("#cmd", "Enter")
+        page.evaluate("t => send(t)", text)   # same path as speaking
         page.wait_for_timeout(150)
         return page.inner_text("#card")
 
@@ -150,15 +148,10 @@ with sync_playwright() as p:
     page.wait_for_function("document.getElementById('posStatus').textContent.includes('in your Spotify app')")
     assert page.inner_text("#npTitle") == "Playing Episode" and page.inner_text("#epTitle") == "Playing Episode"
     assert page.locator("#epArt img").count() == 1
-    assert page.inner_text("#npPlay") == "Pause"
-    assert "“Save that” keeps 12:" in page.inner_text("#savePreview")
+    assert page.get_attribute("#npPlay", "aria-label") == "Pause"
 
     # Typing a note: saved at the moment typing started, without pausing.
-    page.evaluate("document.getElementById('typeBox').open = true")
-    page.fill("#cmd", "great point about pricing")
-    assert page.inner_text("#savePreview").startswith("Saves ")
-    page.press("#cmd", "Enter")
-    page.wait_for_timeout(150)
+    page.evaluate("t => send(t)", "great point about pricing")
     assert "Saved 12:" in page.inner_text("#card") and "Paused" not in page.inner_text("#card")
     assert "Great point about pricing" in page.inner_text(".moment .note")
     assert state["calls"] == []
@@ -166,7 +159,7 @@ with sync_playwright() as p:
     # Voice-style commands: save pauses, go plays, back seeks.
     assert "Paused" in command("save that")
     assert state["calls"][-1][0] == "/me/player/pause"
-    page.wait_for_function("document.getElementById('npPlay').textContent === 'Play'")
+    page.wait_for_function("document.getElementById('npPlay').getAttribute('aria-label') === 'Play'")
     assert "Playing" in command("go")
     assert state["calls"][-1][0] == "/me/player/play"
     assert "Moved back" in command("go back 30 seconds")

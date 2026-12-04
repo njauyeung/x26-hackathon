@@ -16,9 +16,7 @@ with sync_playwright() as p:
     page.click("#sampleBtn")
 
     def command(text):
-        page.evaluate("document.getElementById('typeBox').open = true")
-        page.fill("#cmd", text)
-        page.press("#cmd", "Enter")
+        page.evaluate("t => send(t)", text)   # same path as speaking
         return page.inner_text("#card")
 
     count = lambda: page.inner_text("#count")

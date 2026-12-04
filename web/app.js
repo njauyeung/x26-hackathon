@@ -110,12 +110,12 @@ audio.addEventListener("timeupdate",()=>{ if(hasAudio){ pos=audio.currentTime; c
 audio.addEventListener("ended",()=>setPlaying(false));
 function setDuration(d){
   ep.duration=d; $("dur").textContent=fmt(d); $("seek").max=Math.floor(d);
-  document.querySelector(".timeline").hidden=document.querySelector(".times").hidden=!d; renderMarks();
+  document.querySelector(".progress").hidden=$("pins").hidden=!d; renderMarks();
 }
 
 let nowIdx = -2;
 function tickUI(){
-  $("pos").textContent = fmt(pos); $("seek").value = Math.floor(pos);
+  $("pos").textContent = fmt(pos); setScrub($("seek"), pos, ep.duration);
   const i = ep.lines.findIndex(l => pos>=l.start && pos<l.end);
   if(i!==nowIdx){
     const rows = $("transcript").querySelectorAll(".line");
@@ -259,16 +259,18 @@ function handleCommand(raw, at){
   if(rec.active || epOpened) return Marker.save_moment({at, note:cleanNote(text)});
   return {message:"Say “play” and a show's name, or “recommend something about” a topic."};
 }
+let toastTimer = null;
 function say(msg, items){
   const c=$("card"); c.replaceChildren(el("div",{textContent:msg}));
   if(items) items.forEach(i=>c.append(el("div",{className:"time",textContent:i})));
+  clearTimeout(toastTimer); toastTimer = setTimeout(()=>c.replaceChildren(), items ? 12000 : 6000);
 }
 
 /* Views */
 function showView(name){
   view = name;
   ["podcasts","notes","record"].forEach(v=>$("view-"+v).hidden = v!==name);
-  document.querySelectorAll(".side nav a").forEach(a=>{ if(a.dataset.view===name) a.setAttribute("aria-current","page"); else a.removeAttribute("aria-current"); });
+  document.querySelectorAll(".tabs a").forEach(a=>{ if(a.dataset.view===name) a.setAttribute("aria-current","page"); else a.removeAttribute("aria-current"); });
   if(name==="podcasts") setSub(podSub);
   if(name==="notes") renderNotes();
   if(name==="record" && !rec.active && !openRecId) closeRecording();
@@ -301,14 +303,14 @@ function renderEpisode(){
   const sp=!!ep.spotify;
   document.body.classList.toggle("spotify", sp);
   $("spotifyBox").hidden=!sp; $("excerptOption").hidden=sp||!ep.lines.length;
-  document.querySelector(".timeline").hidden=document.querySelector(".times").hidden=!ep.duration;
+  document.querySelector(".progress").hidden=$("pins").hidden=!ep.duration;
   $("epTitle").textContent = epName(); $("showName").textContent=ep.show||"";
   $("epTag").textContent = epOpened || ep.kind!=="sample" ? "Now playing" : "";
   $("epArt").replaceChildren(artEl(ep.art, ep.show||epName(), "cover"));
-  const link=$("epLink"); link.textContent = sp ? "Open in Spotify" : "Listen on Apple Podcasts";
+  const link=$("epLink"); link.setAttribute("aria-label", sp ? "Open in Spotify" : "Listen on Apple Podcasts"); link.title = link.getAttribute("aria-label");
   link.hidden = !["apple","spotify"].includes(ep.kind) || !safeUrl(ep.link); if(!link.hidden) link.href=ep.link;
   const day = ep.date && new Date(/^\d{4}-\d{2}-\d{2}$/.test(ep.date) ? ep.date+"T12:00:00" : ep.date);
-  const facts = [KIND[ep.kind], day && !isNaN(day) && day.toLocaleDateString(undefined,{year:"numeric",month:"long",day:"numeric"}), ep.duration && fmt(ep.duration), ep.genre].filter(Boolean).join(", ");
+  const facts = [KIND[ep.kind], day && !isNaN(day) && day.toLocaleDateString(undefined,{year:"numeric",month:"long",day:"numeric"}), ep.duration && fmt(ep.duration), ep.genre].filter(Boolean).join(" · ");
   $("epFacts").textContent = facts; $("epFacts").hidden = !facts;
   $("epAbout").hidden = !ep.description; $("epDesc").textContent = ep.description||"";
   if(ep.kind!=="apple") $("txStatus").textContent = "";
@@ -319,30 +321,64 @@ function renderEpisode(){
     const b=el("button",{className:"line",type:"button"}, el("span",{className:"t time",textContent:fmt(l.start)}), el("span",{}, el("span",{className:"s",textContent:l.text})));
     b.onclick=()=>{ clipEnd=null; seekTo(l.start); }; return b; }));
   else $("transcript").replaceChildren(el("div",{className:"empty",textContent:"No transcript for this episode."}));
-  renderReview(); renderDock();
+  let hue = 0; for(const ch of (ep.show||epName())) hue = (hue*31 + ch.charCodeAt(0)) % 360;
+  document.querySelector(".hero").style.setProperty("--hero", `hsl(${hue} 35% 28%)`);
+  renderMore(); renderReview(); renderDock();
+}
+/* The show's other episodes, like a playlist under the player. */
+let currentEps = null;
+function renderMore(){
+  const list = currentEps && currentEps.show===ep.show ? currentEps.items : [];
+  $("moreBox").hidden = list.length < 2;
+  $("moreTitle").textContent = `More from ${ep.show}`;
+  $("moreEps").replaceChildren(...list.slice(0,20).map((x,i)=>{
+    const li = el("li",{className: x.title===epName() ? "current" : ""},
+      el("span",{className:"n",textContent:String(i+1)}), artEl(x.art, x.title, "thumb"),
+      el("div",{}, el("strong",{textContent:x.title}), el("span",{className:"sub time",textContent:[x.when, x.length].filter(Boolean).join(" · ")})),
+      el("span",{className:"sub time",textContent:""}));
+    li.onclick = () => x.play(); li.tabIndex = 0; li.onkeydown = e => { if(e.key==="Enter") x.play(); };
+    li.setAttribute("aria-label", `Play ${x.title}`); return li;
+  }));
 }
 const btn = (label,fn,cls="small") => el("button",{type:"button",className:cls,textContent:label,onclick:fn});
+const ICONS = {
+  play:'<path d="M8 5.5v13l11-6.5z" fill="currentColor"/>',
+  edit:'<path d="M4 20h4L19 9l-4-4L4 16z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
+  trash:'<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>',
+};
+function iconBtn(name, label, fn){
+  const b = el("button",{type:"button",className:"icon-btn",onclick:fn,title:label});
+  b.setAttribute("aria-label", label);
+  b.innerHTML = `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;   /* fixed markup, no data */
+  return b;
+}
+function setPlayIcon(b, on){ b.classList.toggle("is-playing", on); b.setAttribute("aria-label", on ? "Pause" : "Play"); }
+function setScrub(input, value, max){
+  input.max = Math.max(0, Math.floor(max||0));
+  if(document.activeElement!==input || !input.matches(":active")) input.value = Math.floor(value||0);
+  input.style.setProperty("--pct", (max ? Math.min(100, value/max*100) : 0) + "%");
+}
 function editNote(m, li){
   const box = el("textarea",{value:m.note||"",rows:3}); box.setAttribute("aria-label","Edit note");
-  li.querySelector(".note").replaceWith(el("div",{className:"edit"}, box, btn("Done",()=>{ m.note=box.value.trim(); changed(); },"small primary")));
+  li.querySelector(".note").replaceWith(el("div",{className:"edit"}, box, btn("Save",()=>{ m.note=box.value.trim(); changed(); },"small primary")));
   box.focus();
 }
 function renderMoments(){
   $("count").textContent = plural(moments.length,"bookmark");
-  const list = [...moments].sort((a,b)=>a.start-b.start).map((m,i)=>{
+  const list = [...moments].sort((a,b)=>a.start-b.start).map(m=>{
     const said = ep.lines.length ? excerpt(m) : "";
-    const li = el("li",{className:"moment mark"+(m.id===lastTouched?" last":"")},
+    return el("li",{className:"moment mark"+(m.id===lastTouched?" last":"")},
       el("button",{type:"button",className:"stamp time",textContent:fmt(m.start),onclick:()=>playFrom(m),title:"Play from here"}),
       el("div",{className:"mark-body"},
-        el("div",{className:"sub time",textContent:`${i+1}. ${fmt(m.start)} to ${fmt(m.end)}${m.example?", example":""}`}),
-        el("p",{className:"note"+(m.note?"":" muted"),textContent:m.note||"No note. Say what you thought right after “save that”."}),
-        ...(said?[el("details",{}, el("summary",{textContent:"What was said"}), el("blockquote",{textContent:said}))]:[]),
-        el("div",{className:"mark-actions"},
-          btn("Play from here",()=>playFrom(m)), btn("Edit",e=>editNote(m, e.target.closest("li"))),
-          btn("Delete",()=>{ undo=m; moments=moments.filter(x=>x!==m); if(lastTouched===m.id) lastTouched=null; changed(); say("Bookmark deleted."); $("card").append(btn("Undo",()=>{ if(undo){ moments.push(undo); lastTouched=undo.id; undo=null; changed(); say("Bookmark restored."); }})); }))));
-    return li;
+        el("p",{className:"note"+(m.note?"":" muted"),textContent:m.note||"No note yet. Say what you thought right after “save that”."}),
+        el("div",{className:"sub time",textContent:`${fmt(m.start)} to ${fmt(m.end)}${m.example?" · example":""}`}),
+        ...(said?[el("details",{}, el("summary",{textContent:"What was said"}), el("blockquote",{textContent:said}))]:[])),
+      el("div",{className:"mark-actions"},
+        iconBtn("play","Play from here",()=>playFrom(m)),
+        iconBtn("edit","Edit",e=>editNote(m, e.currentTarget.closest("li"))),
+        iconBtn("trash","Delete",()=>{ undo=m; moments=moments.filter(x=>x!==m); if(lastTouched===m.id) lastTouched=null; changed(); say("Bookmark deleted."); $("card").append(btn("Undo",()=>{ if(undo){ moments.push(undo); lastTouched=undo.id; undo=null; changed(); say("Bookmark restored."); }})); })));
   });
-  $("moments").replaceChildren(...(list.length?list:[el("li",{className:"empty",textContent:"No bookmarks yet. When something's worth keeping, say “save that” and what you think."})]));
+  $("moments").replaceChildren(...(list.length?list:[el("li",{className:"mark empty",textContent:"No bookmarks yet. Press the mic and say “save that” with what you think."})]));
   renderReview();
 }
 function renderExport(){
@@ -469,7 +505,7 @@ async function fillSpotifyMeta(target){
 /* Follow mode: you listen in the Spotify app; MRKR reads where you are and can pause, play and skip back. */
 function startFollow(){
   stopFollow(); document.body.classList.add("follow");
-  $("spotifyHost").replaceChildren(el("p",{className:"sub",textContent:"Listening in your Spotify app. MRKR follows along."}));
+  $("spotifyHost").replaceChildren();
   $("posStatus").textContent = "Checking your Spotify…";
   follow = {base:0, at:performance.now(), playing:false};
   follow.poll = setInterval(pollFollow, 3000); follow.tick = setInterval(followTick, 250); pollFollow();
@@ -643,7 +679,9 @@ async function openShow(s){
       const l=$("showLink"); l.hidden=!safeUrl(s.collectionViewUrl); if(!l.hidden) l.href=s.collectionViewUrl; }
     const eps = (d.results||[]).filter(r=>r.wrapperType==="podcastEpisode" || r.kind==="podcast-episode");
     $("episodes").replaceChildren(...(eps.length ? eps.map(r=>episodeRow(r,s)) : [el("p",{className:"empty",textContent:"Apple didn't list any episodes for this show."})]));
-    return eps.map(r=>appleEpData(r,s));
+    const data = eps.map(r=>appleEpData(r,s));
+    currentEps = {show:s.collectionName||"", items:data.map(d=>({title:d.title, art:d.art, when:d.date?new Date(d.date).toLocaleDateString(undefined,{month:"short",day:"numeric"}):"", length:d.duration?fmt(d.duration):"", play:()=>{ backTo="show"; playApple(d); }}))};
+    return data;
   }catch(err){ if(token===showToken) $("episodes").replaceChildren(el("p",{className:"empty",textContent:"Episodes didn't load. Go back and try again."})); return []; }
 }
 function appleEpData(r, s){
@@ -695,7 +733,15 @@ function loadLibrary(){
   cached("top-"+region(), 36e5, async () => {
     const d = JSON.parse(await fetchText(`https://rss.applemarketingtools.com/api/v2/${region()}/podcasts/top/25/podcasts.json`));
     return (d.feed?.results||[]).map(r=>({collectionId:r.id, collectionName:r.name, artistName:r.artistName, artworkUrl600:(r.artworkUrl100||"").replace(/\d+x\d+bb/,"600x600bb"), collectionViewUrl:r.url}));
-  }).then(list => fillRow(top, list.map(s=>showCard(s)), "No chart right now.")).catch(() => top.remove());
+  }).then(list => fillRow(top, list.map(s=>showCard(s)), "No chart right now."))
+    .catch(() => {   /* Apple's chart blocks websites: show popular shows from a few categories instead */
+      top.remove();
+      for(const g of ["Business","Technology","News"]){
+        const row = libRow("row-pop-"+g.toLowerCase(), "Popular in "+g);
+        cached("genre-"+g, 36e5, () => jsonp(`https://itunes.apple.com/search?media=podcast&entity=podcast&limit=15&term=${encodeURIComponent(g)}`).then(d=>(d.results||[]).filter(r=>r.collectionId)))
+          .then(list => fillRow(row, list.map(x=>showCard(x)), "Nothing found.")).catch(() => row.remove());
+      }
+    });
   const rt = recommendTerm();
   if(rt){
     const row = libRow("row-recommended", "Recommended for you");
@@ -775,6 +821,8 @@ async function openSpotifyShow(s){
     if(token!==showToken) return;
     const eps = (d?.items||[]).filter(Boolean);
     $("episodes").replaceChildren(...(eps.length ? eps.map(e=>spEpisodeRow(e,s)) : [el("p",{className:"empty",textContent:"Spotify didn't list any episodes for this show."})]));
+    currentEps = {show:s.name||"", items:eps.map(e=>({title:e.name, art:spArt(e.images)||spArt(s.images), when:e.release_date?new Date(e.release_date+"T12:00:00").toLocaleDateString(undefined,{month:"short",day:"numeric"}):"", length:e.duration_ms?fmt(e.duration_ms/1000):"",
+      play:()=>{ backTo="show"; playSpotifyEpisode(e.id, {title:e.name, show:s.name, art:spArt(e.images)||spArt(s.images), description:e.description||"", date:e.release_date||"", duration:(e.duration_ms||0)/1000}); }}))};
     return eps;
   }catch(err){ if(token===showToken) $("episodes").replaceChildren(el("p",{className:"empty",textContent:"Episodes didn't load from Spotify. Go back and try again."})); return []; }
 }
@@ -826,19 +874,18 @@ function renderDock(){
   const on = epOpened || rec.active;
   const artKey = rec.active ? "rec" : epOpened ? ep.art||epName() : "";
   if(artKey!==npArtKey){ npArtKey = artKey; $("npArt").replaceChildren(...(on ? [artEl(rec.active?"":ep.art, rec.active?"R":(ep.show||epName()), "")] : [])); }
-  $("npTitle").textContent = rec.active ? "Recording: "+rec.current.title : epOpened ? epName() : "Nothing playing";
-  const where = rec.active ? fmt(recElapsed()) : current()===null ? (ep.spotify ? "Press play in Spotify" : "") : fmt(pos) + (ep.duration ? " / "+fmt(ep.duration) : "");
-  $("npTime").textContent = on ? [where, rec.active ? "" : ep.show].filter(Boolean).join(", ") : "Say “play” and a show’s name.";
-  $("npPlay").textContent = $("play").textContent = isPlayingNow() ? "Pause" : "Play";
-  if(ep.spotify && known){ $("pos").textContent = fmt(pos); $("seek").value = Math.floor(pos); }
-  $("npPlay").disabled = $("npBack").disabled = $("npFwd").disabled = !epOpened || rec.active;
-  if(micOn) return;
-  const at = heardAt ?? (rec.active ? recElapsed() : on ? current() : null);
-  $("savePreview").textContent = at===null || !on ? "" : heardAt!==null ? `Saves ${fmt(Math.max(0,at-30))} to ${fmt(at)}` : `“Save that” keeps ${fmt(Math.max(0,at-30))} to ${fmt(at)}`;
+  $("npTitle").textContent = rec.active ? rec.current.title : epOpened ? epName() : "Nothing playing";
+  $("npTime").textContent = rec.active ? "Recording · " + fmt(recElapsed()) : epOpened ? (current()===null && ep.spotify ? "Press play in Spotify" : ep.show || "") : "Press the mic and say “play” and a show";
+  const playingNow = isPlayingNow();
+  setPlayIcon($("npPlay"), playingNow); setPlayIcon($("play"), playingNow);
+  $("npPlay").disabled = $("npBack").disabled = $("npFwd").disabled = $("npSeek").disabled = !epOpened || rec.active;
+  setScrub($("npSeek"), epOpened && current()!==null ? pos : 0, epOpened ? ep.duration : 0);
+  if(ep.spotify && known){ $("pos").textContent = fmt(pos); setScrub($("seek"), pos, ep.duration); }
 }
-$("npPlay").onclick = () => { const r = isPlayingNow() ? Marker.pause_episode() : Marker.resume_episode(); say(r.message); };
-$("npBack").onclick = () => say(Marker.rewind({seconds:30}).message);
-$("npFwd").onclick = () => say(Marker.skip_forward({seconds:30}).message);
+$("npSeek").oninput = e => { seekTo(+e.target.value); };
+$("npPlay").onclick = () => { isPlayingNow() ? Marker.pause_episode() : Marker.resume_episode(); renderDock(); };
+$("npBack").onclick = () => { const r = Marker.rewind({seconds:30}); if(!/^Moved/.test(r.message)) say(r.message); };
+$("npFwd").onclick = () => { const r = Marker.skip_forward({seconds:30}); if(!/^Skipped/.test(r.message)) say(r.message); };
 
 /* Speak: the browser listens for one phrase. With VoiceOS, its voice key does this instead. */
 let micOn = false, micRec = null;
@@ -850,13 +897,13 @@ $("micBtn").onclick = () => {
   const s = new SR(); micRec = s; micOn = true; s.lang = navigator.language || "en-US"; s.interimResults = true; s.continuous = false;
   let heard = "";
   s.onresult = e => { let interim = ""; for(let i=e.resultIndex;i<e.results.length;i++){ const r=e.results[i]; if(r.isFinal) heard += r[0].transcript; else interim += r[0].transcript; }
-    const shown = (heard+" "+interim).trim(); $("savePreview").textContent = shown ? "“"+shown+"”" : "Listening…"; };
+    const shown = (heard+" "+interim).trim(); say(shown ? "“"+shown+"”" : "Listening…"); };
   s.onerror = e => { if(e.error==="not-allowed" || e.error==="service-not-allowed") say("MRKR needs microphone permission to listen."); };
   s.onend = () => {
-    micRec = null; micOn = false; $("micBtn").classList.remove("on"); $("micBtn").setAttribute("aria-pressed","false"); $("micLabel").textContent = "Speak";
+    micRec = null; micOn = false; $("micBtn").classList.remove("on"); $("micBtn").setAttribute("aria-pressed","false"); $("micBtn").setAttribute("aria-label","Speak a note or command");
     const text = heard.trim(); if(text){ heardAt = at; send(text); } else renderDock();
   };
-  $("micBtn").classList.add("on"); $("micBtn").setAttribute("aria-pressed","true"); $("micLabel").textContent = "Listening…"; $("savePreview").textContent = "Listening…";
+  $("micBtn").classList.add("on"); $("micBtn").setAttribute("aria-pressed","true"); $("micBtn").setAttribute("aria-label","Stop listening"); say("Listening…");
   try{ s.start(); }catch(err){ s.onend(); }
 };
 
@@ -1114,9 +1161,9 @@ $("recDelete").onclick = async e => {
 window.addEventListener("beforeunload", e => { if(rec.active){ e.preventDefault(); e.returnValue=""; } });
 
 /* Wiring */
-$("play").onclick=()=>{ clipEnd=null; say((isPlayingNow() ? Marker.pause_episode() : Marker.resume_episode()).message); };
-$("back").onclick=()=>say(Marker.rewind({seconds:30}).message);
-$("fwd").onclick=()=>say(Marker.skip_forward({seconds:30}).message);
+$("play").onclick=()=>{ clipEnd=null; const r = isPlayingNow() ? Marker.pause_episode() : Marker.resume_episode(); if(!/^(Playing|Paused)/.test(r.message)) say(r.message); renderDock(); };
+$("back").onclick=()=>$("npBack").click();
+$("fwd").onclick=()=>$("npFwd").click();
 $("seek").oninput=e=>{ seekTo(+e.target.value); };
 $("saveBtn").onclick=()=>say(Marker.save_moment().message);
 $("loadBtn").onclick=()=>{ $("loader").hidden=!$("loader").hidden; };
@@ -1127,9 +1174,8 @@ $("exportBtn").onclick=()=>{ $("exportBox").hidden=false; $("copyMsg").textConte
 $("closeExport").onclick=()=>$("exportBox").hidden=true;
 $("withExcerpts").onchange=renderExport;
 $("copyBtn").onclick=()=>copyText($("exportText"), $("copyMsg"));
-$("cmd").oninput=e=>{ if(!e.target.value) heardAt=null; else if(heardAt===null) heardAt = rec.active ? recElapsed() : current(); renderDock(); };
 async function send(text){ if(!text.trim()) return; const at = heardAt ?? (rec.active ? recElapsed() : current()); heardAt=null; const r = await handleCommand(text, at); say(r.message, r.items); renderDock(); }
-$("cmdForm").onsubmit=e=>{ e.preventDefault(); send($("cmd").value); $("cmd").value=""; };
+
 document.addEventListener("keydown",e=>{
   if(e.target.closest("input,textarea,button,a") || e.metaKey||e.ctrlKey||e.altKey) return;
   if(e.key==="m"){ e.preventDefault(); $("micBtn").click(); return; }   /* m: speak */
@@ -1155,9 +1201,8 @@ renderRecordings();
    Works when the page is served by that server, or from the public site (https) on the same computer. */
 function setVoiceStatus(on){
   bridgeOn = on;
-  $("bridge").textContent = on ? "VoiceOS connected." : "VoiceOS not connected.";
   $("vosStatus").classList.toggle("on", on);
-  $("vosStatus").textContent = on ? "VoiceOS connected" : "VoiceOS not connected";
+  $("vosStatus").textContent = "VoiceOS";
   $("vosStatus").title = on ? "Press your VoiceOS key and speak." : "Install MRKR in VoiceOS (Settings, Agent Mode, Integrations, Install from folder), then press your VoiceOS key.";
 }
 function connectVoice(){
