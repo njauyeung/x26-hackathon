@@ -16,6 +16,9 @@ export const TOOLS = ["save_moment", "rewind", "skip_forward", "add_note", "list
   "play_podcast", "find_podcasts", "list_episodes",
   "start_recording", "stop_recording", "get_recording", "save_episode_draft"];
 const HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`]);
+// The public MRKR site may connect to receive VoiceOS commands. It can't send commands itself.
+const SITES = new Set(["https://njauyeung.github.io", ...(process.env.MARKER_SITES || "").split(",").filter(Boolean)]);
+const SITE_PATHS = new Set(["/events", "/api/result", "/api/fetch"]);
 const WAIT_MS = 15000; // starting a recording can wait on the microphone prompt
 
 let player = null;            // the most recently connected tab
@@ -23,7 +26,7 @@ const players = new Set();
 const pending = new Map();    // command id -> function that takes the result
 
 const send = (res, status, body) => {
-  res.writeHead(status, { "Content-Type": "application/json" });
+  res.writeHead(status, { "Content-Type": "application/json", ...(res.cors || {}) });
   res.end(JSON.stringify(body));
 };
 
@@ -55,12 +58,19 @@ async function run(tool, args) {
 createServer(async (req, res) => {
   // Block other websites: check the Host header (DNS rebinding) and any Origin.
   if (!HOSTS.has(req.headers.host)) return send(res, 403, { error: "Bad host" });
-  const origin = req.headers.origin;
-  if (origin && origin !== `http://${req.headers.host}`) return send(res, 403, { error: "Bad origin" });
+  const origin = req.headers.origin, path = req.url.split("?")[0];
+  if (origin && origin !== `http://${req.headers.host}`) {
+    if (!SITES.has(origin) || !SITE_PATHS.has(path)) return send(res, 403, { error: "Bad origin" });
+    res.cors = { "Access-Control-Allow-Origin": origin, "Vary": "Origin" };
+    if (req.method === "OPTIONS") {
+      res.writeHead(204, { ...res.cors, "Access-Control-Allow-Methods": "GET, POST", "Access-Control-Allow-Headers": "Content-Type",
+        "Access-Control-Allow-Private-Network": "true", "Access-Control-Max-Age": "600" });
+      return res.end();
+    }
+  }
   if (req.method === "POST" && !String(req.headers["content-type"]).startsWith("application/json"))
     return send(res, 415, { error: "Send JSON" });
 
-  const path = req.url.split("?")[0];
   try {
     if (req.method === "GET" && FILES[path]) {
       const [file, type] = FILES[path];
@@ -68,7 +78,7 @@ createServer(async (req, res) => {
       return res.end(await readFile(new URL(file, WEB)));
     }
     if (req.method === "GET" && path === "/events") {
-      res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store" });
+      res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store", ...(res.cors || {}) });
       res.write(": connected\n\n");
       players.add(res);
       player = res;
